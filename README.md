@@ -2,19 +2,19 @@
 
 Libraries by other people, ready to use in [Tempra](https://github.com/AlpineJoyrider/Tempra). Tempra compiles their source code together with the program, for every system, without CMake or any other tool. Nothing has to be installed.
 
-| Package | Version | Tag | What it is | License |
-|---|---|---|---|---|
-| [sdl](sdl) | 3.4.22 | `sdl-3.4.22` | Windows, input and drawing, from [libsdl.org](https://libsdl.org) | zlib |
+| Package | Version | What it is | License |
+|---|---|---|---|
+| [sdl](sdl) | 3.4.22 | Windows, input and drawing, from [libsdl.org](https://libsdl.org) | zlib |
 
 ## Using one
 
 In the folder of the project, copy the package. Only its own folder is downloaded:
 
 ```
-tempra vendor https://github.com/AlpineJoyrider/TempraPackages sdl-3.4.22 sdl
+tempra vendor https://github.com/AlpineJoyrider/TempraPackages main sdl
 ```
 
-This prints a line for `project.tempra`, which goes into `packages`:
+This prints a line for `project.tempra`, which goes into `packages`. The hash in it makes sure that the package stays exactly as it was copied:
 
 ```tempra
 Project project = Project
