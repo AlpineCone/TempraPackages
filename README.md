@@ -1,6 +1,6 @@
 # Packages for Tempra
 
-Libraries by other people, ready to use in [Tempra](https://github.com/AlpineJoyrider/Tempra). Tempra compiles their source code together with the program, for every system, without CMake or any other tool. Nothing has to be installed.
+Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCone/Tempra). Tempra compiles their source code together with the program, for every system, without CMake or any other tool. Nothing has to be installed.
 
 | Package | Version | What it is | License |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Libraries by other people, ready to use in [Tempra](https://github.com/AlpineJoy
 In the folder of the project, copy the package. Only its own folder is downloaded:
 
 ```
-tempra vendor https://github.com/AlpineJoyrider/TempraPackages main sdl
+tempra vendor https://github.com/AlpineCone/TempraPackages main sdl
 ```
 
 This prints a line for `project.tempra`, which goes into `packages`. The hash in it makes sure that the package stays exactly as it was copied:
