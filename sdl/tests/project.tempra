@@ -1,0 +1,8 @@
+// Opens a window and looks at what SDL draws in it.
+
+Project project = Project
+{
+    name = "sdlTest",
+    outputs = [Output { name = "sdlTest" }],
+    packages = [Package { name = "sdl", path = ".." }],
+};

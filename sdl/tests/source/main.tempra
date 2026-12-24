@@ -1,0 +1,141 @@
+// Opens a window, draws in it in every way that the system has, and looks at the result. Then
+// it sends events through SDL, and uses the clipboard, a file and the clock.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+
+string textOf(?raw *char8 text)
+{
+    return if (text != null) string(unsafe system.textFromC(text)) else string("nothing");
+}
+
+struct Checks
+{
+    int32 problems = 0;
+
+    void require(bool isFine, str what) var
+    {
+        if (!isFine)
+        {
+            problems += 1;
+            console.printLine("  problem: {what}: {textOf(sdl.SDL_GetError())}");
+        }
+    }
+}
+
+/// Some screens change colors a little.
+bool isNear(uint8 value, uint8 wanted)
+{
+    return (if (value > wanted) value - wanted else wanted - value) < 12;
+}
+
+bool isColor(?raw *var sdl.SDL_Surface surface, int32 x, int32 y, [3]uint8 color)
+{
+    var uint8 red = 0;
+    var uint8 green = 0;
+    var uint8 blue = 0;
+    var uint8 alpha = 0;
+    if (!sdl.SDL_ReadSurfacePixel(surface, x, y, &var red, &var green, &var blue, &var alpha))
+    {
+        return false;
+    }
+    return isNear(red, color[0]) && isNear(green, color[1]) && isNear(blue, color[2]);
+}
+
+void draw(var Checks checks, ?raw *char8 driver, str picturePath)
+{
+    val window = sdl.SDL_CreateWindow("SDL in Tempra", 320, 200, sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    checks.require(window != null, "a window");
+    defer sdl.SDL_DestroyWindow(window);
+    val renderer = sdl.SDL_CreateRenderer(window, driver);
+    if (renderer == null)
+    {
+        // Not every computer has every kind of graphics card.
+        console.printLine("  not here: {textOf(sdl.SDL_GetError())}");
+        checks.require(textOf(driver) != "software", "drawing without a graphics card");
+        return;
+    }
+    defer sdl.SDL_DestroyRenderer(renderer);
+    val surface = sdl.SDL_CreateSurface(2, 2, sdl.SDL_PIXELFORMAT_RGBA32);
+    _ = sdl.SDL_ClearSurface(surface, 0, 0, 1, 1);
+    val texture = sdl.SDL_CreateTextureFromSurface(renderer, surface);
+    checks.require(texture != null, "a texture");
+    defer sdl.SDL_DestroyTexture(texture);
+    sdl.SDL_DestroySurface(surface);
+    for (i in 0..3)
+    {
+        checks.require(sdl.SDL_SetRenderDrawColor(renderer, 30, 60, 90, 255) && sdl.SDL_RenderClear(renderer), "clearing");
+        val box = sdl.SDL_FRect { x = 20, y = 20, w = 60, h = 40 };
+        checks.require(sdl.SDL_SetRenderDrawColor(renderer, 230, 160, 40, 255) && sdl.SDL_RenderFillRect(renderer, &box), "a box");
+        val place = sdl.SDL_FRect { x = 100, y = 20, w = 60, h = 40 };
+        checks.require(sdl.SDL_RenderTexture(renderer, texture, null, &place), "a picture");
+        checks.require(sdl.SDL_RenderDebugText(renderer, 20, 100, "Hello from Tempra"), "text");
+        if (i == 2)
+        {
+            val picture = sdl.SDL_RenderReadPixels(renderer, null);
+            checks.require(isColor(picture, 5, 5, [30, 60, 90]), "the color of the background");
+            checks.require(isColor(picture, 50, 40, [230, 160, 40]), "the color of the box");
+            checks.require(isColor(picture, 130, 40, [0, 0, 255]), "the color of the picture");
+            val path = system.CText(picturePath) catch (_) return;
+            checks.require(sdl.SDL_SavePNG(picture, path.pointer), "a file with the picture");
+            sdl.SDL_DestroySurface(picture);
+        }
+        checks.require(sdl.SDL_RenderPresent(renderer), "showing it");
+        var sdl.SDL_Event event = unsafe uninitialized<sdl.SDL_Event>();
+        while (sdl.SDL_PollEvent(&var event))
+        {
+        }
+        sdl.SDL_Delay(30);
+    }
+    var int32 width = 0;
+    var int32 height = 0;
+    checks.require(sdl.SDL_GetWindowSize(window, &var width, &var height) && width == 320 && height == 200, "the size of the window");
+}
+
+void sendEvents(var Checks checks)
+{
+    val kind = sdl.SDL_RegisterEvents(1);
+    var sdl.SDL_Event sent = unsafe uninitialized<sdl.SDL_Event>();
+    sent.user = sdl.SDL_UserEvent { type = kind, code = 77 };
+    checks.require(sdl.SDL_PushEvent(&var sent), "sending an event");
+    var sdl.SDL_Event event = unsafe uninitialized<sdl.SDL_Event>();
+    var bool isFound = false;
+    while (sdl.SDL_WaitEventTimeout(&var event, 100))
+    {
+        isFound = isFound || unsafe event.type == kind && unsafe event.user.code == 77;
+    }
+    checks.require(isFound, "getting the event back");
+}
+
+int32 main([]string arguments)
+{
+    var checks = Checks {};
+    if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO))
+    {
+        console.printLine("SDL does not start: {textOf(sdl.SDL_GetError())}");
+        return 1;
+    }
+    defer sdl.SDL_Quit();
+    val driver = textOf(sdl.SDL_GetCurrentVideoDriver());
+    console.printLine("windows from {driver}, on a screen with scale {sdl.SDL_GetDisplayContentScale(sdl.SDL_GetPrimaryDisplay())}");
+    if (arguments.length != 0)
+    {
+        checks.require(driver == arguments[0], "this should have been '{arguments[0]}'");
+    }
+    for (i in 0..sdl.SDL_GetNumRenderDrivers())
+    {
+        val name = sdl.SDL_GetRenderDriver(i);
+        console.printLine("drawing with {textOf(name)}");
+        draw(var checks, name, "sdl-{textOf(name)}.png");
+    }
+    sendEvents(var checks);
+    checks.require(sdl.SDL_SetClipboardText("from Tempra"), "the clipboard");
+    val copied = sdl.SDL_GetClipboardText();
+    checks.require(textOf(copied) == "from Tempra", "the text in the clipboard");
+    sdl.SDL_free(copied);
+    val before = sdl.SDL_GetTicksNS();
+    sdl.SDL_Delay(5);
+    checks.require(sdl.SDL_GetTicksNS() - before >= 5_000_000, "the clock");
+    console.printLine("{checks.problems} problems");
+    return if (checks.problems == 0) 0 else 1;
+}

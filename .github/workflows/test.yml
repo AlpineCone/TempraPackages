@@ -1,0 +1,65 @@
+name: Test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.library.name }} (${{ matrix.system.package }})
+    # Private repositories pay for each minute.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ matrix.system.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        library:
+          - { name: sdl, program: sdlTest }
+        system:
+          - { package: linux-x64, runner: ubuntu-24.04 }
+          - { package: linux-arm64, runner: ubuntu-24.04-arm }
+          - { package: macos-x64, runner: macos-15-intel }
+          - { package: macos-arm64, runner: macos-15 }
+          - { package: windows-x64, runner: windows-2025 }
+          - { package: windows-arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find the newest compiler
+        id: compiler
+        run: |
+          list="repos/AlpineJoyrider/Tempra/actions/workflows/test.yml/runs?branch=main&status=success&per_page=1"
+          echo "run=$(gh api "$list" --jq '.workflow_runs[0].id')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tempra-${{ matrix.system.package }}
+          path: compiler
+          repository: AlpineJoyrider/Tempra
+          run-id: ${{ steps.compiler.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Screen
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgles2 libgl1-mesa-dri libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3
+      - name: Build
+        run: |
+          chmod +x compiler/*
+          cd ${{ matrix.library.name }}/tests
+          ../../compiler/tempra build
+      - name: Run
+        run: |
+          mkdir -p files && cd files
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          $run ../${{ matrix.library.name }}/tests/build/O0/${{ matrix.library.program }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.library.name }}-${{ matrix.system.package }}
+          path: files

@@ -1,0 +1,87 @@
+// SDL, the library for windows, input and pictures: https://libsdl.org
+
+Project project = Project
+{
+    name = "sdl",
+    version = "3.4.22",
+    files = findFiles(target.system),
+    libraries = findLibraries(target.system),
+    frameworks = ["Cocoa", "Carbon", "CoreVideo", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers"],
+    includeFolders = ["config", "include", "src", "src/video/khronos", "x11"],
+    // The first is the guard of 'src/dynapi/SDL_dynapi.h', which lets people exchange the SDL
+    // inside a finished program. That would keep all of SDL in every program.
+    definitions = ["SDL_dynapi_h_", "NDEBUG"],
+    loadsLibraries = true,
+};
+
+List<string> findFiles(System system)
+{
+    var files = List<string>();
+    val everywhere = [
+        "", "/atomic", "/audio", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog", "/events",
+        "/filesystem", "/gpu", "/haptic", "/haptic/dummy", "/hidapi", "/io", "/io/generic", "/joystick", "/joystick/dummy",
+        "/libm", "/locale", "/main", "/main/generic", "/misc", "/power", "/process", "/render", "/render/software",
+        "/sensor", "/sensor/dummy", "/stdlib", "/storage", "/storage/generic", "/thread", "/time", "/timer", "/tray",
+        "/tray/dummy", "/video", "/video/dummy", "/video/offscreen", "/video/yuv2rgb",
+    ];
+    for (folder in everywhere)
+    {
+        files.add("src{folder}/*.c");
+    }
+    val unix = [
+        "/filesystem/posix", "/loadso/dlopen", "/process/posix", "/thread/pthread", "/time/unix", "/timer/unix",
+    ];
+    if (system != .Windows)
+    {
+        for (folder in unix)
+        {
+            files.add("src{folder}/*.c");
+        }
+    }
+    if (system == .Linux)
+    {
+        val folders = [
+            "/core/linux", "/core/unix", "/dialog/unix", "/filesystem/unix", "/locale/unix", "/misc/unix",
+            "/render/opengles2", "/video/x11",
+        ];
+        for (folder in folders)
+        {
+            files.add("src{folder}/*.c");
+        }
+    }
+    if (system == .MacOs)
+    {
+        for (folder in ["/dialog/cocoa", "/filesystem/cocoa", "/locale/macos", "/misc/macos", "/render/metal", "/video/cocoa"])
+        {
+            files.add("src{folder}/*.m");
+        }
+    }
+    if (system == .Windows)
+    {
+        val folders = [
+            "/core/windows", "/dialog/windows", "/filesystem/windows", "/io/windows", "/loadso/windows", "/locale/windows",
+            "/main/windows", "/misc/windows", "/process/windows", "/render/direct3d11", "/thread/windows",
+            "/time/windows", "/timer/windows", "/video/windows",
+        ];
+        for (folder in folders)
+        {
+            files.add("src{folder}/*.c");
+        }
+        files.add("src/video/windows/*.cpp");
+        // These are for a Windows that does not have its own.
+        files.add("src/thread/generic/SDL_syscond.c");
+        files.add("src/thread/generic/SDL_sysrwlock.c");
+    }
+    return files;
+}
+
+List<string> findLibraries(System system)
+{
+    if (system != .Windows)
+    {
+        return [];
+    }
+    return [
+        "user32", "gdi32", "winmm", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32",
+    ];
+}
