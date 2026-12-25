@@ -25,6 +25,20 @@ of the battery, and the storage of Steam. Linux has input methods (IBus and Fcit
 Libraries of the system that not every computer has are loaded when the program starts. If one is
 not there, SDL takes the next way that works. Nothing has to be installed to build a program.
 
+## In browsers
+
+For `--target web` there are windows, drawing without a graphics card, sound, cameras, gamepads,
+sensors and the state of the battery. Not there: the GPU interface, OpenGL, the clipboard, dialogs for
+files, threads, and files that stay.
+
+A program may not wait for the next picture, because the browser shows nothing before the program gives
+way. Instead of a loop in `main`, give SDL the functions that it calls: `SDL_EnterAppMainCallbacks` works
+on every system, and [the test](tests/web/source/main.tempra) shows how. SDL draws into the element
+`#canvas` of the page. If there is no canvas, it makes one.
+
+SDL has pieces of JavaScript in its C code, which become functions when they first run. A page with a
+`Content-Security-Policy` has to allow `'unsafe-eval'` for that.
+
 ## Turning parts off
 
 A program that needs less gets smaller this way. The names go into `definitions` of the project
@@ -86,8 +100,8 @@ later), `SDL_NO_LIBURING`, `SDL_NO_LIBUSB`
 
 ## What is left out
 
-- Systems other than Linux, Windows and macOS. Tempra can build for Android, but SDL needs an app
-  in Java around it there.
+- Systems other than Linux, Windows, macOS and browsers. Tempra can build for Android, but SDL needs an
+  app in Java around it there.
 - GameInput on Windows, because the license of Microsoft does not allow sharing its header. SDL does
   not use it unless it is asked to. It is turned on by itself if `gameinput.h` is in a folder of
   `includeFolders`, in one of its versions 0 to 3.
@@ -100,6 +114,8 @@ later), `SDL_NO_LIBURING`, `SDL_NO_LIBUSB`
 - `src` and `include` are from SDL. Nothing in them was changed.
 - `config` has the settings. Those for Windows and macOS are from SDL.
 - `parts` has small files around those of SDL that do not look at the settings.
+- `web/sdl.js` was written for this package. It has the functions of Emscripten that SDL calls, and
+  `web/include` has their headers.
 - `wayland` was made by `wayland-scanner` 1.22 from the files in `wayland-protocols` of SDL.
 - `linux` has the headers of other libraries that SDL needs on Linux, from Ubuntu 24.04. Only
   `ibus.h` was written for this package. The libraries themselves are not in here. Their licenses

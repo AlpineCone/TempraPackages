@@ -27,12 +27,24 @@ List<string> findFiles(System system)
         "", "/atomic", "/audio", "/audio/disk", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog",
         "/dialog/dummy", "/events", "/filesystem", "/gpu", "/gpu/vulkan", "/haptic", "/haptic/dummy", "/haptic/hidapi",
         "/hidapi", "/io", "/io/generic", "/joystick", "/joystick/dummy", "/joystick/hidapi", "/joystick/virtual", "/libm",
-        "/locale", "/main", "/main/generic", "/misc", "/power", "/process", "/render", "/render/gpu", "/render/opengl",
+        "/locale", "/main", "/misc", "/power", "/process", "/render", "/render/gpu", "/render/opengl",
         "/render/opengles2", "/render/software", "/render/vulkan", "/sensor", "/sensor/dummy", "/stdlib", "/storage",
         "/storage/generic", "/storage/steam", "/thread", "/time", "/timer", "/tray", "/tray/dummy", "/video",
         "/video/dummy", "/video/offscreen", "/video/yuv2rgb",
     ];
     addFolders(var files, everywhere, "c");
+    if (system == .Web)
+    {
+        val folders = [
+            "/audio/emscripten", "/camera/emscripten", "/filesystem/emscripten", "/filesystem/posix", "/joystick/emscripten",
+            "/loadso/dummy", "/locale/emscripten", "/main/emscripten", "/misc/emscripten", "/power/emscripten", "/process/dummy",
+            "/sensor/emscripten", "/thread/generic", "/time/unix", "/timer/unix", "/video/emscripten",
+        ];
+        addFolders(var files, folders, "c");
+        files.add("web/sdl.js"); // What SDL's code for the web gets from Emscripten.
+        return files;
+    }
+    files.add("src/main/generic/*.c");
     if (system != .Windows)
     {
         val folders = [
@@ -107,6 +119,10 @@ List<string> findIncludeFolders(System system)
     for (folder in ["config", "include", "src", "src/video/khronos"])
     {
         folders.add(string(folder));
+    }
+    if (system == .Web)
+    {
+        folders.add("web/include");
     }
     if (system == .Linux)
     {
