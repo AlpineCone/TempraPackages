@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         library:
-          - { name: sdl, program: sdlTest }
+          - { name: sdl, programs: sdlTest small/sdlSmall noVideo/sdlNoVideo }
         system:
           - { package: linux-x64, runner: ubuntu-24.04 }
           - { package: linux-arm64, runner: ubuntu-24.04-arm }
@@ -47,17 +47,22 @@ jobs:
           github-token: ${{ github.token }}
       - name: Screen
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgles2 libgl1-mesa-dri libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3
+        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgles2 libgl1-mesa-dri libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxtst6 libvulkan1 mesa-vulkan-drivers
       - name: Build
         run: |
           chmod +x compiler/*
-          cd ${{ matrix.library.name }}/tests
-          ../../compiler/tempra build
+          compiler="$PWD/compiler/tempra"
+          # Folders in 'tests' use the package with other settings.
+          for project in ${{ matrix.library.name }}/tests/project.tempra ${{ matrix.library.name }}/tests/*/project.tempra; do
+            if [ -e "$project" ]; then (cd "$(dirname "$project")" && "$compiler" build) || exit 1; fi
+          done
       - name: Run
         run: |
           mkdir -p files && cd files
           if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
-          $run ../${{ matrix.library.name }}/tests/build/O0/${{ matrix.library.program }}
+          for program in ${{ matrix.library.programs }}; do
+            $run "../${{ matrix.library.name }}/tests/$(dirname "$program")/build/O0/$(basename "$program")" || exit 1
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

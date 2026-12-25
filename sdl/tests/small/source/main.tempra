@@ -1,0 +1,40 @@
+// Opens a window with the few parts of SDL that are left, and makes sure that the others are gone.
+import std.console;
+unsafe import c "SDL3/SDL.h" as sdl;
+
+int32 main()
+{
+    val parts = [sdl.SDL_INIT_AUDIO, sdl.SDL_INIT_CAMERA, sdl.SDL_INIT_HAPTIC, sdl.SDL_INIT_JOYSTICK, sdl.SDL_INIT_SENSOR];
+    for (part in parts)
+    {
+        if (sdl.SDL_Init(part))
+        {
+            console.printLine("part {part} should be turned off");
+            return 1;
+        }
+    }
+    val ways = if (target.system == .MacOs) 2 else 1;
+    if (sdl.SDL_GetNumAudioDrivers() != 0 || sdl.SDL_GetNumCameraDrivers() != 0 || sdl.SDL_GetNumGPUDrivers() != 0 ||
+        sdl.SDL_GetNumRenderDrivers() != ways)
+    {
+        console.printLine("something is still there");
+        return 1;
+    }
+    if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO))
+    {
+        console.printLine("no windows");
+        return 1;
+    }
+    defer sdl.SDL_Quit();
+    val window = sdl.SDL_CreateWindow("Small", 320, 200, 0);
+    defer sdl.SDL_DestroyWindow(window);
+    val renderer = sdl.SDL_CreateRenderer(window, null);
+    defer sdl.SDL_DestroyRenderer(renderer);
+    if (renderer == null || !sdl.SDL_RenderClear(renderer) || !sdl.SDL_RenderPresent(renderer))
+    {
+        console.printLine("the window does not work");
+        return 1;
+    }
+    console.printLine("only a window");
+    return 0;
+}

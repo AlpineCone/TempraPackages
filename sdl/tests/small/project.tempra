@@ -1,0 +1,16 @@
+// Turns off everything that a program with a simple window does not need. macOS has no way to show
+// a picture without Metal or OpenGL, so Metal stays there.
+
+Project project = Project
+{
+    name = "sdlSmall",
+    outputs = [Output { name = "sdlSmall" }],
+    packages = [Package { name = "sdl", path = "../.." }],
+    definitions = [
+        "SDL_NO_AUDIO", "SDL_NO_CAMERA", "SDL_NO_DBUS", "SDL_NO_DIALOG", "SDL_NO_DIRECT3D9", "SDL_NO_DIRECT3D11",
+        "SDL_NO_DIRECT3D12", "SDL_NO_FRIBIDI", "SDL_NO_GPU", "SDL_NO_HAPTIC", "SDL_NO_HIDAPI", "SDL_NO_JOYSTICK",
+        "SDL_NO_KMSDRM", "SDL_NO_LIBTHAI", "SDL_NO_LIBUDEV", "SDL_NO_LIBURING", "SDL_NO_OPENGL", "SDL_NO_OPENGLES",
+        "SDL_NO_OPENVR", "SDL_NO_POWER", "SDL_NO_SENSOR", "SDL_NO_STEAM", "SDL_NO_TRAY",
+        "SDL_NO_VULKAN", "SDL_NO_WAYLAND",
+    ],
+};

@@ -1,4 +1,7 @@
-// SDL, the library for windows, input and pictures: https://libsdl.org
+// SDL, the library for windows, input, sound and pictures: https://libsdl.org
+//
+// Everything is turned on. A project that uses this one can turn parts off with its own
+// `definitions`, such as "SDL_NO_CAMERA". The README has all of them.
 
 Project project = Project
 {
@@ -6,8 +9,11 @@ Project project = Project
     version = "3.4.22",
     files = findFiles(target.system),
     libraries = findLibraries(target.system),
-    frameworks = ["Cocoa", "Carbon", "CoreVideo", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers"],
-    includeFolders = ["config", "include", "src", "src/video/khronos", "x11"],
+    frameworks = [
+        "AudioToolbox", "AVFoundation", "Carbon", "Cocoa", "CoreAudio", "CoreHaptics", "CoreMedia", "CoreVideo",
+        "ForceFeedback", "GameController", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers",
+    ],
+    includeFolders = findIncludeFolders(target.system),
     // The first is the guard of 'src/dynapi/SDL_dynapi.h', which lets people exchange the SDL
     // inside a finished program. That would keep all of SDL in every program.
     definitions = ["SDL_dynapi_h_", "NDEBUG"],
@@ -18,61 +24,96 @@ List<string> findFiles(System system)
 {
     var files = List<string>();
     val everywhere = [
-        "", "/atomic", "/audio", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog", "/events",
-        "/filesystem", "/gpu", "/haptic", "/haptic/dummy", "/hidapi", "/io", "/io/generic", "/joystick", "/joystick/dummy",
-        "/libm", "/locale", "/main", "/main/generic", "/misc", "/power", "/process", "/render", "/render/software",
-        "/sensor", "/sensor/dummy", "/stdlib", "/storage", "/storage/generic", "/thread", "/time", "/timer", "/tray",
-        "/tray/dummy", "/video", "/video/dummy", "/video/offscreen", "/video/yuv2rgb",
+        "", "/atomic", "/audio", "/audio/disk", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog",
+        "/dialog/dummy", "/events", "/filesystem", "/gpu", "/gpu/vulkan", "/haptic", "/haptic/dummy", "/haptic/hidapi",
+        "/hidapi", "/io", "/io/generic", "/joystick", "/joystick/dummy", "/joystick/hidapi", "/joystick/virtual", "/libm",
+        "/locale", "/main", "/main/generic", "/misc", "/power", "/process", "/render", "/render/gpu", "/render/opengl",
+        "/render/opengles2", "/render/software", "/render/vulkan", "/sensor", "/sensor/dummy", "/stdlib", "/storage",
+        "/storage/generic", "/storage/steam", "/thread", "/time", "/timer", "/tray", "/tray/dummy", "/video",
+        "/video/dummy", "/video/offscreen", "/video/yuv2rgb",
     ];
-    for (folder in everywhere)
-    {
-        files.add("src{folder}/*.c");
-    }
-    val unix = [
-        "/filesystem/posix", "/loadso/dlopen", "/process/posix", "/thread/pthread", "/time/unix", "/timer/unix",
-    ];
+    addFolders(var files, everywhere, "c");
     if (system != .Windows)
     {
-        for (folder in unix)
-        {
-            files.add("src{folder}/*.c");
-        }
+        val folders = [
+            "/filesystem/posix", "/loadso/dlopen", "/process/posix", "/thread/pthread", "/time/unix", "/timer/unix",
+        ];
+        addFolders(var files, folders, "c");
     }
     if (system == .Linux)
     {
         val folders = [
-            "/core/linux", "/core/unix", "/dialog/unix", "/filesystem/unix", "/locale/unix", "/misc/unix",
-            "/render/opengles2", "/video/x11",
+            "/audio/alsa", "/audio/dsp", "/audio/jack", "/audio/pipewire", "/audio/pulseaudio", "/audio/sndio",
+            "/camera/pipewire", "/camera/v4l2", "/core/unix", "/filesystem/unix", "/haptic/linux", "/io/io_uring",
+            "/joystick/linux", "/locale/unix", "/misc/unix", "/power/linux", "/video/kmsdrm", "/video/wayland",
         ];
-        for (folder in folders)
+        addFolders(var files, folders, "c");
+        for (name in ["dbus", "evdev*", "ibus", "ime", "progressbar", "threadprio", "udev"])
         {
-            files.add("src{folder}/*.c");
+            files.add("src/core/linux/SDL_{name}.c");
         }
+        files.add("src/video/x11/SDL_x11[!p]*.c"); // Not SDL_x11pen.c, which is in 'parts'.
+        files.add("src/video/x11/edid-parse.c");
+        files.add("src/video/x11/xsettings-client.c");
+        files.add("src/dialog/unix/SDL_portaldialog.c");
+        files.add("src/dialog/unix/SDL_zenitymessagebox.c");
+        files.add("wayland/*.c");
+        files.add("parts/*.c");
     }
     if (system == .MacOs)
     {
-        for (folder in ["/dialog/cocoa", "/filesystem/cocoa", "/locale/macos", "/misc/macos", "/render/metal", "/video/cocoa"])
-        {
-            files.add("src{folder}/*.m");
-        }
+        val inC = ["/haptic/darwin", "/joystick/darwin", "/power/macos"];
+        addFolders(var files, inC, "c");
+        val folders = [
+            "/audio/coreaudio", "/camera/coremedia", "/filesystem/cocoa", "/gpu/metal", "/joystick/apple", "/locale/macos",
+            "/misc/macos", "/render/metal", "/video/cocoa",
+        ];
+        addFolders(var files, folders, "m");
+        files.add("parts/*.m");
     }
     if (system == .Windows)
     {
         val folders = [
-            "/core/windows", "/dialog/windows", "/filesystem/windows", "/io/windows", "/loadso/windows", "/locale/windows",
-            "/main/windows", "/misc/windows", "/process/windows", "/render/direct3d11", "/thread/windows",
-            "/time/windows", "/timer/windows", "/video/windows",
+            "/audio/directsound", "/audio/wasapi", "/camera/mediafoundation", "/core/windows", "/filesystem/windows",
+            "/gpu/d3d12", "/haptic/windows", "/io/windows", "/joystick/windows", "/loadso/windows", "/locale/windows",
+            "/main/windows", "/misc/windows", "/power/windows", "/process/windows", "/render/direct3d", "/render/direct3d11",
+            "/render/direct3d12", "/sensor/windows", "/thread/windows", "/time/windows", "/timer/windows", "/video/windows",
         ];
-        for (folder in folders)
-        {
-            files.add("src{folder}/*.c");
-        }
-        files.add("src/video/windows/*.cpp");
+        addFolders(var files, folders, "c");
+        val inCpp = ["/core/windows", "/joystick/gdk", "/video/windows"];
+        addFolders(var files, inCpp, "cpp");
         // These are for a Windows that does not have its own.
         files.add("src/thread/generic/SDL_syscond.c");
         files.add("src/thread/generic/SDL_sysrwlock.c");
+        for (name in ["dialog", "openvr", "tray"])
+        {
+            files.add("parts/{name}.c");
+        }
     }
     return files;
+}
+
+void addFolders(var List<string> files, []str folders, str ending)
+{
+    for (folder in folders)
+    {
+        files.add("src{folder}/*.{ending}");
+    }
+}
+
+List<string> findIncludeFolders(System system)
+{
+    var folders = List<string>();
+    for (folder in ["config", "include", "src", "src/video/khronos"])
+    {
+        folders.add(string(folder));
+    }
+    if (system == .Linux)
+    {
+        folders.add("wayland");
+        folders.add("linux");
+    }
+    return folders;
 }
 
 List<string> findLibraries(System system)
@@ -83,5 +124,6 @@ List<string> findLibraries(System system)
     }
     return [
         "user32", "gdi32", "winmm", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32",
+        "dinput8",
     ];
 }

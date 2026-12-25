@@ -1,0 +1,28 @@
+// Plays sound without any windows.
+import std.console;
+unsafe import c "SDL3/SDL.h" as sdl;
+
+int32 main()
+{
+    if (sdl.SDL_Init(sdl.SDL_INIT_VIDEO) || sdl.SDL_Init(sdl.SDL_INIT_CAMERA))
+    {
+        console.printLine("windows and cameras should be turned off");
+        return 1;
+    }
+    _ = sdl.SDL_SetHint("SDL_AUDIO_DRIVER", "dummy");
+    if (!sdl.SDL_Init(sdl.SDL_INIT_AUDIO | sdl.SDL_INIT_GAMEPAD | sdl.SDL_INIT_HAPTIC | sdl.SDL_INIT_SENSOR))
+    {
+        console.printLine("sound and gamepads do not start");
+        return 1;
+    }
+    defer sdl.SDL_Quit();
+    val stream = sdl.SDL_OpenAudioDeviceStream(sdl.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, null, null, null);
+    if (stream == null || !sdl.SDL_ResumeAudioStreamDevice(stream))
+    {
+        console.printLine("no sound");
+        return 1;
+    }
+    sdl.SDL_DestroyAudioStream(stream);
+    console.printLine("sound without windows");
+    return 0;
+}
