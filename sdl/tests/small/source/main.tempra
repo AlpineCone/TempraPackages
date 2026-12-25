@@ -13,7 +13,7 @@ int32 main()
             return 1;
         }
     }
-    val ways = if (target.system == .MacOs) 2 else 1;
+    val ways = if (target.system == .MacOs) 3 else 2;
     if (sdl.SDL_GetNumAudioDrivers() != 0 || sdl.SDL_GetNumCameraDrivers() != 0 || sdl.SDL_GetNumGPUDrivers() != 0 ||
         sdl.SDL_GetNumRenderDrivers() != ways)
     {
