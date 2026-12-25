@@ -8,21 +8,13 @@ Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCon
 
 ## Using one
 
-In the folder of the project, copy the package. Only its own folder is downloaded:
+In the folder of the project:
 
 ```
-tempra vendor https://github.com/AlpineCone/TempraPackages main sdl
+tempra add sdl
 ```
 
-This prints a line for `project.tempra`, which goes into `packages`. The hash in it makes sure that the package stays exactly as it was copied:
-
-```tempra
-Project project = Project
-{
-    name = "game",
-    packages = [Package { name = "sdl", path = "libraries/sdl", hash = "..." }],
-};
-```
+This copies the package into `libraries/sdl` and lists it in `project.tempra`, with a hash that makes sure that it stays exactly as it was copied. Only its own folder is downloaded. `tempra update` fetches a newer one, `tempra remove sdl` takes it away, and `tempra add --list` shows what there is. The editor does the same in *File > Packages…*.
 
 From then on the headers can be imported, and code completion knows everything in them:
 
@@ -50,3 +42,4 @@ for [SDL](sdl/README.md#turning-parts-off).
 - Each package is a folder with a `project.tempra`, the license of the library, and a `README.md` that says where the files are from, which version they are, and what was left out.
 - The files of the library stay as they are. Settings go into files of the package.
 - `tests` is a program that uses the library. It runs on Linux, Windows and macOS, on x64 and ARM64, after every change.
+- A package that needs another one here lists it by its folder: `packages = [Package { name = "sdl", path = "../sdl" }]`. `tempra add` then copies both.
