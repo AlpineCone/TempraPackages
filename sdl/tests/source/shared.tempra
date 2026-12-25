@@ -1,0 +1,24 @@
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+
+/// The text at an address from SDL.
+public string textOf(?raw *char8 text)
+{
+    return if (text != null) string(unsafe system.textFromC(text)) else string("nothing");
+}
+
+/// Counts what goes wrong, and prints it.
+public struct Checks
+{
+    public int32 problems = 0;
+
+    public void require(bool isFine, str what) var
+    {
+        if (!isFine)
+        {
+            problems += 1;
+            console.printLine("  problem: {what}: {textOf(sdl.SDL_GetError())}");
+        }
+    }
+}

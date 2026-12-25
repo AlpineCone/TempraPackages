@@ -1,0 +1,226 @@
+// Looks for everything that SDL has on this system, and uses what works without a device.
+import shared;
+import std.console;
+unsafe import c "SDL3/SDL.h" as sdl;
+
+public void testFeatures(var shared.Checks checks)
+{
+    findDrivers(var checks);
+    playSound(var checks);
+    useGamepad(var checks);
+    useGraphicsCard(var checks);
+    readInBackground(var checks);
+    startOthers(var checks);
+}
+
+void compare(var shared.Checks checks, str what, []str wanted, []string found)
+{
+    var string line = "";
+    for (name in found)
+    {
+        line.append(" ");
+        line.append(name);
+    }
+    console.printLine("{what}:{line}");
+    for (name in wanted)
+    {
+        var bool isThere = false;
+        for (other in found)
+        {
+            isThere = isThere || other == name;
+        }
+        checks.require(isThere, "{what} has no '{name}'");
+    }
+}
+
+/// These lists say what was compiled, and not what this computer can use.
+void findDrivers(var shared.Checks checks)
+{
+    var windows = List<string>();
+    for (i in 0..sdl.SDL_GetNumVideoDrivers())
+    {
+        windows.add(shared.textOf(sdl.SDL_GetVideoDriver(i)));
+    }
+    var drawing = List<string>();
+    for (i in 0..sdl.SDL_GetNumRenderDrivers())
+    {
+        drawing.add(shared.textOf(sdl.SDL_GetRenderDriver(i)));
+    }
+    var cards = List<string>();
+    for (i in 0..sdl.SDL_GetNumGPUDrivers())
+    {
+        cards.add(shared.textOf(sdl.SDL_GetGPUDriver(i)));
+    }
+    var sound = List<string>();
+    for (i in 0..sdl.SDL_GetNumAudioDrivers())
+    {
+        sound.add(shared.textOf(sdl.SDL_GetAudioDriver(i)));
+    }
+    var cameras = List<string>();
+    for (i in 0..sdl.SDL_GetNumCameraDrivers())
+    {
+        cameras.add(shared.textOf(sdl.SDL_GetCameraDriver(i)));
+    }
+    compare(var checks, "windows", ["offscreen", "dummy"], windows);
+    compare(var checks, "drawing", ["opengl", "opengles2", "vulkan", "gpu", "software"], drawing);
+    compare(var checks, "sound", ["disk", "dummy"], sound);
+    compare(var checks, "cameras", ["dummy"], cameras);
+    comptime if (target.system == .Linux)
+    {
+        compare(var checks, "windows", ["wayland", "x11", "kmsdrm", "evdev", "openvr"], windows);
+        compare(var checks, "graphics cards", ["vulkan"], cards);
+        compare(var checks, "sound", ["pulseaudio", "pipewire", "alsa", "sndio", "jack", "dsp"], sound);
+        compare(var checks, "cameras", ["pipewire", "v4l2"], cameras);
+    }
+    comptime if (target.system == .Windows)
+    {
+        compare(var checks, "windows", ["windows", "openvr"], windows);
+        compare(var checks, "drawing", ["direct3d11", "direct3d12", "direct3d"], drawing);
+        compare(var checks, "graphics cards", ["direct3d12", "vulkan"], cards);
+        compare(var checks, "sound", ["wasapi", "directsound"], sound);
+        compare(var checks, "cameras", ["mediafoundation"], cameras);
+    }
+    comptime if (target.system == .MacOs)
+    {
+        compare(var checks, "windows", ["cocoa"], windows);
+        compare(var checks, "drawing", ["metal"], drawing);
+        compare(var checks, "graphics cards", ["metal", "vulkan"], cards);
+        compare(var checks, "sound", ["coreaudio"], sound);
+        compare(var checks, "cameras", ["coremedia"], cameras);
+    }
+}
+
+/// Plays a tone into a file.
+void playSound(var shared.Checks checks)
+{
+    _ = sdl.SDL_SetHint("SDL_AUDIO_DRIVER", "disk");
+    _ = sdl.SDL_SetHint("SDL_AUDIO_DISK_OUTPUT_FILE", "sdl-sound.raw");
+    checks.require(sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO), "sound");
+    val form = sdl.SDL_AudioSpec { format = sdl.SDL_AUDIO_F32LE, channels = 1, freq = 22050 };
+    val stream = sdl.SDL_OpenAudioDeviceStream(sdl.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &form, null, null);
+    checks.require(stream != null, "a device for sound");
+    var [2205]float32 tone = [0; 2205];
+    for (i in 0..2205)
+    {
+        tone[i] = sdl.SDL_sinf(cast<float32>(i) * 0.125);
+    }
+    checks.require(sdl.SDL_PutAudioStreamData(stream, &tone[0], 2205 * 4) && sdl.SDL_FlushAudioStream(stream), "sending sound");
+    checks.require(sdl.SDL_ResumeAudioStreamDevice(stream), "playing sound");
+    for (i in 0..100)
+    {
+        if (sdl.SDL_GetAudioStreamQueued(stream) == 0)
+        {
+            break;
+        }
+        sdl.SDL_Delay(20);
+    }
+    checks.require(sdl.SDL_GetAudioStreamQueued(stream) == 0, "playing all of the sound");
+    sdl.SDL_DestroyAudioStream(stream);
+    sdl.SDL_QuitSubSystem(sdl.SDL_INIT_AUDIO);
+    var uint64 size = 0;
+    val written = sdl.SDL_LoadFile("sdl-sound.raw", &var size);
+    checks.require(written != null && size >= 2205 * 4, "the file with the sound");
+    sdl.SDL_free(written);
+}
+
+/// Makes a gamepad out of nothing, and presses a button on it.
+void useGamepad(var shared.Checks checks)
+{
+    checks.require(sdl.SDL_InitSubSystem(sdl.SDL_INIT_GAMEPAD | sdl.SDL_INIT_HAPTIC | sdl.SDL_INIT_SENSOR), "gamepads");
+    val form = sdl.SDL_VirtualJoystickDesc
+    {
+        version = cast<uint32>(sizeOf<sdl.SDL_VirtualJoystickDesc>()),
+        type = cast<uint16>(sdl.SDL_JOYSTICK_TYPE_GAMEPAD),
+        naxes = cast<uint16>(sdl.SDL_GAMEPAD_AXIS_COUNT),
+        nbuttons = cast<uint16>(sdl.SDL_GAMEPAD_BUTTON_COUNT),
+    };
+    val id = sdl.SDL_AttachVirtualJoystick(&form);
+    checks.require(id != 0 && sdl.SDL_IsGamepad(id), "a gamepad");
+    val gamepad = sdl.SDL_OpenGamepad(id);
+    checks.require(gamepad != null, "opening a gamepad");
+    val joystick = sdl.SDL_GetGamepadJoystick(gamepad);
+    checks.require(sdl.SDL_SetJoystickVirtualButton(joystick, 0, true), "pressing a button");
+    sdl.SDL_UpdateGamepads();
+    checks.require(sdl.SDL_GetGamepadButton(gamepad, sdl.SDL_GAMEPAD_BUTTON_SOUTH), "the pressed button");
+    sdl.SDL_CloseGamepad(gamepad);
+    checks.require(sdl.SDL_DetachVirtualJoystick(id), "removing the gamepad");
+    checks.require(sdl.SDL_hid_init() == 0, "USB devices");
+    sdl.SDL_hid_free_enumeration(sdl.SDL_hid_enumerate(0, 0));
+    _ = sdl.SDL_hid_exit();
+    sdl.SDL_QuitSubSystem(sdl.SDL_INIT_GAMEPAD | sdl.SDL_INIT_HAPTIC | sdl.SDL_INIT_SENSOR);
+}
+
+/// Lets the graphics card fill a picture with a color, and reads it back.
+void useGraphicsCard(var shared.Checks checks)
+{
+    val formats = sdl.SDL_GPU_SHADERFORMAT_SPIRV | sdl.SDL_GPU_SHADERFORMAT_DXIL | sdl.SDL_GPU_SHADERFORMAT_MSL;
+    val device = sdl.SDL_CreateGPUDevice(formats, false, null);
+    if (device == null)
+    {
+        console.printLine("  no graphics card here: {shared.textOf(sdl.SDL_GetError())}");
+        return;
+    }
+    console.printLine("graphics card with {shared.textOf(sdl.SDL_GetGPUDeviceDriver(device))}");
+    val textureForm = sdl.SDL_GPUTextureCreateInfo
+    {
+        type = sdl.SDL_GPU_TEXTURETYPE_2D,
+        format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        usage = sdl.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+        width = 64,
+        height = 1,
+        layer_count_or_depth = 1,
+        num_levels = 1,
+    };
+    val texture = sdl.SDL_CreateGPUTexture(device, &textureForm);
+    val bufferForm = sdl.SDL_GPUTransferBufferCreateInfo { usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, size = 256 };
+    val buffer = sdl.SDL_CreateGPUTransferBuffer(device, &bufferForm);
+    checks.require(texture != null && buffer != null, "memory of the graphics card");
+    val commands = sdl.SDL_AcquireGPUCommandBuffer(device);
+    val color = sdl.SDL_GPUColorTargetInfo
+    {
+        texture = texture,
+        clear_color = sdl.SDL_FColor { r = 1, g = 0, b = 1, a = 1 },
+        load_op = sdl.SDL_GPU_LOADOP_CLEAR,
+        store_op = sdl.SDL_GPU_STOREOP_STORE,
+    };
+    sdl.SDL_EndGPURenderPass(sdl.SDL_BeginGPURenderPass(commands, &color, 1, null));
+    val copying = sdl.SDL_BeginGPUCopyPass(commands);
+    val from = sdl.SDL_GPUTextureRegion { texture = texture, w = 64, h = 1, d = 1 };
+    val to = sdl.SDL_GPUTextureTransferInfo { transfer_buffer = buffer };
+    sdl.SDL_DownloadFromGPUTexture(copying, &from, &to);
+    sdl.SDL_EndGPUCopyPass(copying);
+    checks.require(sdl.SDL_SubmitGPUCommandBuffer(commands) && sdl.SDL_WaitForGPUIdle(device), "work for the graphics card");
+    val pixels = sdl.SDL_MapGPUTransferBuffer(device, buffer, false);
+    [4]uint8 wanted = [255, 0, 255, 255];
+    checks.require(pixels != null && sdl.SDL_memcmp(pixels, &wanted[0], 4) == 0, "the color from the graphics card");
+    sdl.SDL_UnmapGPUTransferBuffer(device, buffer);
+    sdl.SDL_ReleaseGPUTransferBuffer(device, buffer);
+    sdl.SDL_ReleaseGPUTexture(device, texture);
+    sdl.SDL_DestroyGPUDevice(device);
+}
+
+void readInBackground(var shared.Checks checks)
+{
+    checks.require(sdl.SDL_SaveFile("sdl-text.txt", "from Tempra".pointer, 11), "writing a file");
+    val queue = sdl.SDL_CreateAsyncIOQueue();
+    checks.require(sdl.SDL_LoadFileAsync("sdl-text.txt", queue, null), "reading in the background");
+    var sdl.SDL_AsyncIOOutcome outcome = unsafe uninitialized<sdl.SDL_AsyncIOOutcome>();
+    checks.require(sdl.SDL_WaitAsyncIOResult(queue, &var outcome, 5000) && outcome.bytes_transferred == 11, "the text of the file");
+    sdl.SDL_free(outcome.buffer);
+    sdl.SDL_DestroyAsyncIOQueue(queue);
+}
+
+/// What needs a device or a person. This only finds out whether it starts.
+void startOthers(var shared.Checks checks)
+{
+    checks.require(sdl.SDL_InitSubSystem(sdl.SDL_INIT_CAMERA), "cameras");
+    var int32 count = 0;
+    sdl.SDL_free(sdl.SDL_GetCameras(&var count));
+    sdl.SDL_QuitSubSystem(sdl.SDL_INIT_CAMERA);
+    var int32 seconds = 0;
+    var int32 percent = 0;
+    checks.require(sdl.SDL_GetPowerInfo(&var seconds, &var percent) != sdl.SDL_POWERSTATE_ERROR, "the battery");
+    val tray = sdl.SDL_CreateTray(null, "SDL in Tempra");
+    console.printLine("{count} cameras, {percent}% battery, {if (tray != null) "an" else "no"} icon next to the clock");
+    sdl.SDL_DestroyTray(tray);
+}

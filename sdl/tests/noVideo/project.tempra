@@ -1,0 +1,9 @@
+// Turns off windows and all that needs them. Sound, gamepads and the rest stay.
+
+Project project = Project
+{
+    name = "sdlNoVideo",
+    outputs = [Output { name = "sdlNoVideo" }],
+    packages = [Package { name = "sdl", path = "../.." }],
+    definitions = ["SDL_NO_VIDEO"],
+};
