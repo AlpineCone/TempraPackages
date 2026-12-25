@@ -1,4 +1,4 @@
-# SDL for the editor
+# SDL3
 
 SDL 3.4.22 from https://libsdl.org, under the license in `LICENSE.txt`. Tempra builds it from
 `project.tempra`, without CMake or other tools.
