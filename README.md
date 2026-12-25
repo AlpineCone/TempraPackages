@@ -4,7 +4,7 @@ Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCon
 
 | Package | Version | What it is | License |
 |---|---|---|---|
-| [sdl](sdl) | 3.4.22 | Windows, input and drawing, from [libsdl.org](https://libsdl.org) | zlib |
+| [sdl](sdl) | 3.4.22 | Windows, input, sound and drawing, from [libsdl.org](https://libsdl.org) | zlib |
 
 ## Using one
 
@@ -41,6 +41,9 @@ void main()
     sdl.SDL_DestroyWindow(window);
 }
 ```
+
+Packages can have parts that a program does not need. Their README says how to turn them off, as it does
+for [SDL](sdl/README.md#turning-parts-off).
 
 ## Adding one
 
