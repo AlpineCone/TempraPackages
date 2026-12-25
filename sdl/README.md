@@ -100,8 +100,7 @@ later), `SDL_NO_LIBURING`, `SDL_NO_LIBUSB`
 
 ## What is left out
 
-- Systems other than Linux, Windows, macOS and browsers. Tempra can build for Android, but SDL needs an
-  app in Java around it there.
+- Systems other than Linux, Windows, macOS, Android and browsers.
 - GameInput on Windows, because the license of Microsoft does not allow sharing its header. SDL does
   not use it unless it is asked to. It is turned on by itself if `gameinput.h` is in a folder of
   `includeFolders`, in one of its versions 0 to 3.
@@ -112,8 +111,11 @@ later), `SDL_NO_LIBURING`, `SDL_NO_LIBUSB`
 ## Where the files are from
 
 - `src` and `include` are from SDL. Nothing in them was changed.
-- `config` has the settings. Those for Windows and macOS are from SDL.
+- `config` has the settings. Those for Windows, macOS and Android are from SDL.
 - `parts` has small files around those of SDL that do not look at the settings.
+- `android/org` has the part of SDL that is Java. An app needs it, together with a manifest and the
+  library that `tempra build --target arm64-android` makes. `android/library.cpp` was written for this
+  package.
 - `web/sdl.js` was written for this package. It has the functions of Emscripten that SDL calls, and
   `web/include` has their headers.
 - `wayland` was made by `wayland-scanner` 1.22 from the files in `wayland-protocols` of SDL.

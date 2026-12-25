@@ -7,8 +7,8 @@ Project project = Project
 {
     name = "sdl",
     version = "3.4.22",
-    files = findFiles(target.system),
-    libraries = findLibraries(target.system),
+    files = findFiles(),
+    libraries = findLibraries(),
     frameworks = [
         "AudioToolbox", "AVFoundation", "Carbon", "Cocoa", "CoreAudio", "CoreHaptics", "CoreMedia", "CoreVideo",
         "ForceFeedback", "GameController", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers",
@@ -20,8 +20,9 @@ Project project = Project
     loadsLibraries = true,
 };
 
-List<string> findFiles(System system)
+List<string> findFiles()
 {
+    val system = target.system;
     var files = List<string>();
     val everywhere = [
         "", "/atomic", "/audio", "/audio/disk", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog",
@@ -52,7 +53,18 @@ List<string> findFiles(System system)
         ];
         addFolders(var files, folders, "c");
     }
-    if (system == .Linux)
+    if (target.isAndroid)
+    {
+        val folders = [
+            "/audio/aaudio", "/audio/openslES", "/camera/android", "/core/android", "/dialog/android", "/filesystem/android",
+            "/haptic/android", "/joystick/android", "/locale/android", "/misc/android", "/power/android", "/sensor/android",
+            "/process/dummy", "/video/android",
+        ];
+        addFolders(var files, folders, "c");
+        files.add("src/hidapi/android/*.cpp");
+        files.add("android/*.cpp");
+    }
+    else if (system == .Linux)
     {
         val folders = [
             "/audio/alsa", "/audio/dsp", "/audio/jack", "/audio/pipewire", "/audio/pulseaudio", "/audio/sndio",
@@ -124,7 +136,7 @@ List<string> findIncludeFolders(System system)
     {
         folders.add("web/include");
     }
-    if (system == .Linux)
+    if (system == .Linux && !target.isAndroid)
     {
         folders.add("wayland");
         folders.add("linux");
@@ -132,9 +144,13 @@ List<string> findIncludeFolders(System system)
     return folders;
 }
 
-List<string> findLibraries(System system)
+List<string> findLibraries()
 {
-    if (system != .Windows)
+    if (target.isAndroid)
+    {
+        return ["log", "android", "OpenSLES", "GLESv2"];
+    }
+    if (target.system != .Windows)
     {
         return [];
     }
