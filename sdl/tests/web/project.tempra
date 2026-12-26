@@ -1,0 +1,9 @@
+// Opens a window in a page, and makes sure that SDL draws there and hears of what happens.
+
+Project project = Project
+{
+    name = "sdlWeb",
+    files = ["source/page.js"],
+    outputs = [Output { name = "sdlWeb" }],
+    packages = [Package { name = "sdl", path = "../.." }],
+};

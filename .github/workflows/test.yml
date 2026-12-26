@@ -54,6 +54,7 @@ jobs:
           compiler="$PWD/compiler/tempra"
           # Folders in 'tests' use the package with other settings.
           for project in ${{ matrix.library.name }}/tests/project.tempra ${{ matrix.library.name }}/tests/*/project.tempra; do
+            if [ "$(basename "$(dirname "$project")")" = web ]; then continue; fi # It has a job of its own.
             if [ -e "$project" ]; then (cd "$(dirname "$project")" && "$compiler" build) || exit 1; fi
           done
       - name: Run
@@ -68,3 +69,36 @@ jobs:
         with:
           name: ${{ matrix.library.name }}-${{ matrix.system.package }}
           path: files
+
+  web:
+    name: ${{ matrix.library }} (web)
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [sdl]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find the newest compiler
+        id: compiler
+        run: |
+          list="repos/AlpineCone/Tempra/actions/workflows/test.yml/runs?branch=main&status=success&per_page=1"
+          echo "run=$(gh api "$list" --jq '.workflow_runs[0].id')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: tempra-linux-x64
+          path: compiler
+          repository: AlpineCone/Tempra
+          run-id: ${{ steps.compiler.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Build and run
+        run: |
+          chmod +x compiler/*
+          compiler="$PWD/compiler/tempra"
+          cd ${{ matrix.library }}/tests/web
+          "$compiler" build --target web
+          python3 run.py google-chrome

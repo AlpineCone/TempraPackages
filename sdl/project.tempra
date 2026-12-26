@@ -7,8 +7,8 @@ Project project = Project
 {
     name = "sdl",
     version = "3.4.22",
-    files = findFiles(target.system),
-    libraries = findLibraries(target.system),
+    files = findFiles(),
+    libraries = findLibraries(),
     frameworks = [
         "AudioToolbox", "AVFoundation", "Carbon", "Cocoa", "CoreAudio", "CoreHaptics", "CoreMedia", "CoreVideo",
         "ForceFeedback", "GameController", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers",
@@ -20,19 +20,32 @@ Project project = Project
     loadsLibraries = true,
 };
 
-List<string> findFiles(System system)
+List<string> findFiles()
 {
+    val system = target.system;
     var files = List<string>();
     val everywhere = [
         "", "/atomic", "/audio", "/audio/disk", "/audio/dummy", "/camera", "/camera/dummy", "/core", "/cpuinfo", "/dialog",
         "/dialog/dummy", "/events", "/filesystem", "/gpu", "/gpu/vulkan", "/haptic", "/haptic/dummy", "/haptic/hidapi",
         "/hidapi", "/io", "/io/generic", "/joystick", "/joystick/dummy", "/joystick/hidapi", "/joystick/virtual", "/libm",
-        "/locale", "/main", "/main/generic", "/misc", "/power", "/process", "/render", "/render/gpu", "/render/opengl",
+        "/locale", "/main", "/misc", "/power", "/process", "/render", "/render/gpu", "/render/opengl",
         "/render/opengles2", "/render/software", "/render/vulkan", "/sensor", "/sensor/dummy", "/stdlib", "/storage",
         "/storage/generic", "/storage/steam", "/thread", "/time", "/timer", "/tray", "/tray/dummy", "/video",
         "/video/dummy", "/video/offscreen", "/video/yuv2rgb",
     ];
     addFolders(var files, everywhere, "c");
+    if (system == .Web)
+    {
+        val folders = [
+            "/audio/emscripten", "/camera/emscripten", "/filesystem/emscripten", "/filesystem/posix", "/joystick/emscripten",
+            "/loadso/dummy", "/locale/emscripten", "/main/emscripten", "/misc/emscripten", "/power/emscripten", "/process/dummy",
+            "/sensor/emscripten", "/thread/generic", "/time/unix", "/timer/unix", "/video/emscripten",
+        ];
+        addFolders(var files, folders, "c");
+        files.add("web/sdl.js"); // What SDL's code for the web gets from Emscripten.
+        return files;
+    }
+    files.add("src/main/generic/*.c");
     if (system != .Windows)
     {
         val folders = [
@@ -40,7 +53,18 @@ List<string> findFiles(System system)
         ];
         addFolders(var files, folders, "c");
     }
-    if (system == .Linux)
+    if (target.isAndroid)
+    {
+        val folders = [
+            "/audio/aaudio", "/audio/openslES", "/camera/android", "/core/android", "/dialog/android", "/filesystem/android",
+            "/haptic/android", "/joystick/android", "/locale/android", "/misc/android", "/power/android", "/sensor/android",
+            "/process/dummy", "/video/android",
+        ];
+        addFolders(var files, folders, "c");
+        files.add("src/hidapi/android/*.cpp");
+        files.add("android/*.cpp");
+    }
+    else if (system == .Linux)
     {
         val folders = [
             "/audio/alsa", "/audio/dsp", "/audio/jack", "/audio/pipewire", "/audio/pulseaudio", "/audio/sndio",
@@ -108,7 +132,11 @@ List<string> findIncludeFolders(System system)
     {
         folders.add(string(folder));
     }
-    if (system == .Linux)
+    if (system == .Web)
+    {
+        folders.add("web/include");
+    }
+    if (system == .Linux && !target.isAndroid)
     {
         folders.add("wayland");
         folders.add("linux");
@@ -116,9 +144,13 @@ List<string> findIncludeFolders(System system)
     return folders;
 }
 
-List<string> findLibraries(System system)
+List<string> findLibraries()
 {
-    if (system != .Windows)
+    if (target.isAndroid)
+    {
+        return ["log", "android", "OpenSLES", "GLESv2"];
+    }
+    if (target.system != .Windows)
     {
         return [];
     }
