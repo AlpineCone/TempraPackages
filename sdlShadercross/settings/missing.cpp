@@ -1,6 +1,7 @@
 // DXC has parts for editors and for debugging tools, which SDL_shadercross never asks for. They are
 // not in this package. Whoever asks for them hears that they are not there.
 #include "dxc/Support/WinIncludes.h"
+#undef interface // Clang has members with this name, and Windows a macro.
 
 #include "clang/Lex/Preprocessor.h"
 #include "dxc/Support/DxcLangExtensionsHelper.h"
@@ -23,11 +24,24 @@ hlsl::ParsedSemanticDefineList hlsl::CollectSemanticDefinesParsedByCompiler(
   return {};
 }
 
+#ifndef _MSC_VER
+// Clang has the version of its language as constants here. They have a value where they are declared,
+// but some places take their address, which only Microsoft's linker is fine with.
+#define LANGOPT(Name, Bits, Default, Description) const unsigned clang::LangOptionsBase::Name;
+#define LANGOPT_BOOL(Name, Default, Description) const bool clang::LangOptionsBase::Name;
+#define ENUM_LANGOPT(Name, Type, Bits, Default, Description)
+#include "clang/Basic/LangOptions.fixed.def"
+#endif
+
 #ifdef __wasm__
 #include <dlfcn.h>
 
-// DXC asks for the path of the program this way, and a page has none.
+// DXC looks for other libraries and for the path of the program this way. A page has neither.
 extern "C" int dladdr(const void *, Dl_info *) { return 0; }
+extern "C" int dlclose(void *) { return 0; }
+extern "C" char *dlerror() { return nullptr; }
+extern "C" void *dlopen(const char *, int) { return nullptr; }
+extern "C" void *dlsym(void *, const char *) { return nullptr; }
 #endif
 
 #ifdef _WIN32

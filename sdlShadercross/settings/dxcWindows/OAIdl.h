@@ -3,7 +3,9 @@
 
 #include_next <oaidl.h>
 
-// 'WinAdapter.h' takes this away, and the headers of DirectX need it.
+// The headers of DirectX need these, and 'WinAdapter.h' takes the second one away.
+#undef DECLSPEC_UUID
+#define DECLSPEC_UUID(name) __declspec(uuid(name))
 #ifndef interface
 #define interface struct
 #endif

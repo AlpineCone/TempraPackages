@@ -93,10 +93,17 @@ List<string> dxcFolders()
 List<string> dxcDefinitions()
 {
     // 'settings/missing.cpp' has the reason for the last one.
-    return [
+    var List<string> definitions = [
         "ENABLE_SPIRV_CODEGEN", "NDEBUG", "SUPPORT_QUERY_GIT_COMMIT_INFO", "_CINDEX_LIB_", "__STDC_CONSTANT_MACROS",
         "__STDC_FORMAT_MACROS", "__STDC_LIMIT_MACROS", "DllMain=dxcMain",
     ];
+    if (target.system == .Windows)
+    {
+        // DXC is a part of the program here, and no DLL.
+        definitions.add("DXC_API_IMPORT=");
+        definitions.add("dllexport=");
+    }
+    return definitions;
 }
 
 /// The part of DXC that is LLVM, with what writes DXIL.
@@ -148,9 +155,8 @@ Part clang()
 {
     var files = List<string>();
     for (folder in [
-        "lib/AST", "lib/Analysis", "lib/Basic", "lib/CodeGen", "lib/Driver", "lib/Edit", "lib/Frontend",
-        "lib/Frontend/Rewrite", "lib/Lex", "lib/Parse", "lib/Rewrite", "lib/SPIRV", "lib/Sema", "lib/Tooling",
-        "tools/dxcompiler", "tools/dxcvalidator",
+        "lib/AST", "lib/Analysis", "lib/Basic", "lib/CodeGen", "lib/Driver", "lib/Edit", "lib/Frontend", "lib/Lex",
+        "lib/Parse", "lib/SPIRV", "lib/Sema", "tools/dxcompiler", "tools/dxcvalidator",
     ])
     {
         files.add("{dxc}/tools/clang/{folder}/*.cpp");

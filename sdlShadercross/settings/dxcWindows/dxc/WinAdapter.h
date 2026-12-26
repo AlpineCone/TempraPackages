@@ -37,6 +37,9 @@
 extern "C" inline unsigned __stdcall dxcCurrentThreadId(void) { return GetCurrentThreadId(); }
 #define GetCurrentThreadId dxcCurrentThreadId
 
+// The headers have the names of the interfaces of Windows. DXC gives its own ones to Clang.
+template <typename T> constexpr const GUID &__mingw_uuidof() { return _uuidof(T); }
+
 #include "dxc/config.h"
 
 template <class T> void swap(CComHeapPtr<T> &a, CComHeapPtr<T> &b) {
