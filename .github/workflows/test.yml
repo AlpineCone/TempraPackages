@@ -13,12 +13,17 @@ jobs:
     # Private repositories pay for each minute.
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.system.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.library.name == 'sdlShadercross' && 90 || 30 }} # It has over 1,000 files.
     strategy:
       fail-fast: false
       matrix:
         library:
           - { name: sdl, programs: sdlTest small/sdlSmall noVideo/sdlNoVideo }
+          - { name: sdlImage, programs: sdlImageTest }
+          - { name: sdlMixer, programs: sdlMixerTest }
+          - { name: sdlNet, programs: sdlNetTest }
+          - { name: sdlShadercross, programs: sdlShadercrossTest }
+          - { name: sdlTtf, programs: sdlTtfTest small/sdlTtfSmall }
         system:
           - { package: linux-x64, runner: ubuntu-24.04 }
           - { package: linux-arm64, runner: ubuntu-24.04-arm }
@@ -74,11 +79,11 @@ jobs:
     name: ${{ matrix.library }} (web)
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        library: [sdl]
+        library: [sdl, sdlImage, sdlMixer, sdlNet, sdlShadercross, sdlTtf]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -99,6 +104,13 @@ jobs:
         run: |
           chmod +x compiler/*
           compiler="$PWD/compiler/tempra"
-          cd ${{ matrix.library }}/tests/web
-          "$compiler" build --target web
-          python3 run.py google-chrome
+          # Where a program draws or listens, it needs a page. The others run without one.
+          if [ -d ${{ matrix.library }}/tests/web ]; then
+            cd ${{ matrix.library }}/tests/web
+            "$compiler" build --target web
+            python3 run.py google-chrome
+          else
+            cd ${{ matrix.library }}/tests
+            "$compiler" build --target web
+            node build/web/O0/${{ matrix.library }}Test.js
+          fi

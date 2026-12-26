@@ -5,6 +5,11 @@ Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCon
 | Package | Version | What it is | License |
 |---|---|---|---|
 | [sdl](sdl) | 3.4.22 | Windows, input, sound and drawing, from [libsdl.org](https://libsdl.org) | zlib |
+| [sdlImage](sdlImage) | 3.4.8 | Pictures in PNG, JPEG, WebP, AVIF, JPEG XL, TIFF, GIF, SVG and more | zlib, and [others](sdlImage/README.md#formats) like it |
+| [sdlMixer](sdlMixer) | 3.2.6 | Music and sounds in FLAC, MP3, Ogg Vorbis, Opus, WAV, MIDI and more | zlib, and [others](sdlMixer/README.md#formats) like it |
+| [sdlNet](sdlNet) | 3.2.0 | Connections over a network | zlib |
+| [sdlShadercross](sdlShadercross) | main of 2026-12-18 | Shaders in HLSL or SPIR-V for Direct3D, Vulkan and Metal | zlib, and [others](sdlShadercross/README.md#where-the-files-are-from) like it |
+| [sdlTtf](sdlTtf) | 3.2.2 | Text from fonts, also with emoji and in every script | zlib, and [others](sdlTtf/README.md) like it |
 
 ## Using one
 
