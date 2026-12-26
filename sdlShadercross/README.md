@@ -31,8 +31,9 @@ DXIL is signed, as Windows wants it, without `dxil.dll`.
 
 ## It is large
 
-DXC is a version of LLVM and Clang with a thousand files. The first build of a program takes several minutes, and the
-later ones use what is there. Optimized, a program with it is about SIZE larger.
+DXC is a version of LLVM and Clang, and together with the rest there are almost 900 files to compile. The first build
+of a program takes 5 to 15 minutes on most computers, and longer on old ones. Later builds use what is there.
+Optimized, a program with it is about 35 MB larger.
 
 A program that is ready for others does not need to carry it. It can compile its shaders ahead, in a tool with this
 package, and load the results. For that, SPIR-V, DXIL and MSL are enough.

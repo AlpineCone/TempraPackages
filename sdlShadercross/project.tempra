@@ -22,7 +22,8 @@ Part shadercross()
     {
         files = ["src/*.c"],
         includeFolders = ["external/SPIRV-Cross"],
-        definitions = ["SDL_SHADERCROSS_DXC"],
+        // 'settings/missing.cpp' has the reason for the second one.
+        definitions = if (target.system == .Windows) ["SDL_SHADERCROSS_DXC", "DxcCreateInstance=dxcCreateInstance"] else ["SDL_SHADERCROSS_DXC"],
     };
 }
 

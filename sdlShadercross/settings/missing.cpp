@@ -50,14 +50,21 @@ HRESULT CreateDxcDiaDataSource(REFIID, LPVOID *result) {
   return E_NOTIMPL;
 }
 
-// As a DLL, DXC gets ready when Windows loads it. In a program it has to happen before 'main'. The
-// project file calls its function 'dxcMain', so that it is not the one of a DLL that uses this package.
+// As a DLL, DXC gets ready when Windows loads it, after all of its constructors. In a program, it gets
+// ready when SDL_shadercross asks for something the first time. The project file gives both functions
+// their names: this one stands in for 'DxcCreateInstance' there, and 'dxcMain' is the 'DllMain' of DXC,
+// so that it is not the one of a DLL that uses this package.
 BOOL WINAPI dxcMain(HINSTANCE, DWORD reason, LPVOID);
 
 namespace {
-struct Start {
-  Start() { dxcMain(nullptr, DLL_PROCESS_ATTACH, nullptr); }
-  ~Start() { dxcMain(nullptr, DLL_PROCESS_DETACH, nullptr); }
-} start;
+struct Library {
+  Library() { dxcMain(nullptr, DLL_PROCESS_ATTACH, nullptr); }
+  ~Library() { dxcMain(nullptr, DLL_PROCESS_DETACH, nullptr); }
+};
 } // namespace
+
+extern "C" HRESULT __stdcall dxcCreateInstance(REFCLSID wanted, REFIID kind, LPVOID *result) {
+  static const Library library;
+  return DxcCreateInstance(wanted, kind, result);
+}
 #endif
