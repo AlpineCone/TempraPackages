@@ -58,6 +58,10 @@
 
 #ifdef __wasm__
 #define HAVE_DLFCN_H 1
+
+// A page gets no signals, so LLVM does not have to hold them back while it closes a file.
+#include <signal.h>
+#define sigprocmask(how, set, old) (0)
 #endif
 
 #if !defined(_WIN32) && !defined(__wasm__)
