@@ -1,0 +1,8 @@
+// Is a server and its client at the same time, and sends a text from one to the other.
+
+Project project = Project
+{
+    name = "sdlNetTest",
+    outputs = [Output { name = "sdlNetTest" }],
+    packages = [Package { name = "sdlNet", path = ".." }],
+};

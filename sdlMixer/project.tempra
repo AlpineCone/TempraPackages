@@ -1,0 +1,97 @@
+// SDL_mixer, which plays music and sounds: https://github.com/libsdl-org/SDL_mixer
+//
+// SDL_mixer itself reads FLAC, MP3, Vorbis and WAV. 'external' has the libraries for other formats.
+
+Project project = Project
+{
+    name = "sdlMixer",
+    version = "3.2.6",
+    includeFolders = ["include"],
+    packages = [Package { name = "sdl", path = "../sdl" }],
+    parts = [mixer(), ogg(), opus(), opusfile(), wavpack(), gme(), gmeInC(), xmp()],
+};
+
+Part mixer()
+{
+    return Part
+    {
+        files = ["src/*.c", "src/timidity/*.c"],
+        // 'settings/SDL3_mixer/SDL_mixer.h' takes away what a program has turned off.
+        includeFolders = [
+            "settings", "src", "external/libgme", "external/libxmp/include", "external/ogg/android", "external/ogg/include",
+            "external/opus/include", "external/opusfile/include", "external/wavpack/include",
+        ],
+        definitions = [
+            "DECODER_AIFF", "DECODER_AU", "DECODER_FLAC_DRFLAC", "DECODER_GME", "DECODER_MIDI_TIMIDITY", "DECODER_MOD_XMP",
+            "DECODER_MP3_DRMP3", "DECODER_OGGVORBIS_STB", "DECODER_OPUS", "DECODER_VOC", "DECODER_WAV", "DECODER_WAVPACK",
+            "DECODER_WAVPACK_DSD", "LIBXMP_HEADER=<xmp.h>", "LIBXMP_STATIC", "WAVPACK_HEADER=<wavpack.h>",
+        ],
+    };
+}
+
+Part ogg()
+{
+    return Part { files = ["external/ogg/src/*.c"], includeFolders = ["external/ogg/android", "external/ogg/include"] };
+}
+
+Part opus()
+{
+    return Part
+    {
+        files = [
+            "external/opus/src/*.c", "external/opus/celt/*.c", "external/opus/silk/*.c", "external/opus/silk/float/*.c",
+        ],
+        includeFolders = ["external/opus/include", "external/opus/celt", "external/opus/silk", "external/opus/silk/float"],
+        definitions = ["OPUS_BUILD", "FLOATING_POINT", "HAVE_LRINT", "HAVE_LRINTF", "USE_ALLOCA"],
+    };
+}
+
+Part opusfile()
+{
+    return Part
+    {
+        files = ["external/opusfile/src/*.c"],
+        includeFolders = [
+            "external/ogg/android", "external/ogg/include", "external/opus/include", "external/opusfile/include",
+        ],
+        definitions = ["OP_HAVE_LRINTF"],
+    };
+}
+
+Part wavpack()
+{
+    return Part
+    {
+        files = ["external/wavpack/src/*.c"],
+        includeFolders = ["external/wavpack/include"],
+        definitions = ["ENABLE_DSD"],
+    };
+}
+
+/// Music of old consoles. It is only in programs with SDL_USE_GME.
+Part gme()
+{
+    return Part
+    {
+        files = ["external/libgme/gme/*.cpp"],
+        includeFolders = ["external/libgme/gme"],
+        definitions = ["BLARGG_LITTLE_ENDIAN=1", "VGM_YM2612_NUKED"],
+        options = ["-std=c++11", "-fwrapv"],
+    };
+}
+
+Part gmeInC()
+{
+    return Part { files = ["external/libgme/gme/ext/*.c"], includeFolders = ["external/libgme/gme"] };
+}
+
+/// Modules, such as MOD, S3M, XM and IT.
+Part xmp()
+{
+    return Part
+    {
+        files = ["external/libxmp/src/*.c", "external/libxmp/src/loaders/*.c"],
+        includeFolders = ["external/libxmp/include", "external/libxmp/src"],
+        definitions = ["HAVE_POWF", "LIBXMP_NO_DEPACKERS", "LIBXMP_NO_PROWIZARD", "LIBXMP_STATIC"],
+    };
+}

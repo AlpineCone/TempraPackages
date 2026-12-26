@@ -1,0 +1,79 @@
+// SDL_ttf, which draws text with fonts: https://libsdl.org/projects/SDL_ttf
+//
+// It brings along FreeType for the letters, HarfBuzz for the languages of the world, and PlutoSVG
+// for letters in color.
+
+Project project = Project
+{
+    name = "sdlTtf",
+    version = "3.2.2",
+    includeFolders = ["include"],
+    libraries = if (target.system == .Windows) ["gdi32", "rpcrt4", "usp10", "user32"] else [],
+    frameworks = ["CoreFoundation", "CoreGraphics", "CoreText"],
+    packages = [Package { name = "sdl", path = "../sdl" }],
+    parts = [ttf(), freetype(), harfbuzz(), plutosvg()],
+};
+
+Part ttf()
+{
+    return Part
+    {
+        files = ["src/*.c"],
+        includeFolders = [
+            "external/freetype/include", "external/harfbuzz/src", "external/plutosvg/source", "external/plutovg/include",
+        ],
+        definitions = [
+            "TTF_USE_HARFBUZZ=1", "TTF_USE_PLUTOSVG=1", "PLUTOSVG_BUILD_STATIC", "PLUTOSVG_HAS_FREETYPE", "PLUTOVG_BUILD_STATIC",
+        ],
+    };
+}
+
+Part freetype()
+{
+    var files = List<string>();
+    // Each folder has one file that includes the others.
+    for (name in [
+        "autofit/autofit", "bdf/bdf", "bzip2/ftbzip2", "cache/ftcache", "cff/cff", "cid/type1cid", "gzip/ftgzip", "lzw/ftlzw",
+        "pcf/pcf", "pfr/pfr", "psaux/psaux", "pshinter/pshinter", "psnames/psmodule", "raster/raster", "sdf/sdf", "sfnt/sfnt",
+        "smooth/smooth", "svg/svg", "truetype/truetype", "type1/type1", "type42/type42", "winfonts/winfnt",
+    ])
+    {
+        files.add("external/freetype/src/{name}.c");
+    }
+    for (name in [
+        "base", "bbox", "bdf", "bitmap", "cid", "debug", "fstype", "gasp", "glyph", "gxval", "init", "mm", "otval", "patent",
+        "pfr", "stroke", "synth", "system", "type1", "winfnt",
+    ])
+    {
+        files.add("external/freetype/src/base/ft{name}.c");
+    }
+    return Part
+    {
+        files = files,
+        includeFolders = ["external/freetype/include", "external/harfbuzz/src"],
+        definitions = ["FT2_BUILD_LIBRARY", "FT_CONFIG_OPTION_USE_HARFBUZZ"],
+    };
+}
+
+Part harfbuzz()
+{
+    return Part
+    {
+        files = ["external/harfbuzz/src/harfbuzz.cc"],
+        includeFolders = ["external/harfbuzz", "external/harfbuzz/src", "external/freetype/include"],
+        definitions = ["HAVE_CONFIG_H"],
+        options = ["-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics"],
+    };
+}
+
+Part plutosvg()
+{
+    return Part
+    {
+        files = ["external/plutosvg/source/*.c", "external/plutovg/source/*.c"],
+        includeFolders = ["external/plutosvg/source", "external/plutovg/include", "external/freetype/include"],
+        definitions = [
+            "PLUTOSVG_BUILD", "PLUTOSVG_BUILD_STATIC", "PLUTOSVG_HAS_FREETYPE", "PLUTOVG_BUILD", "PLUTOVG_BUILD_STATIC",
+        ],
+    };
+}

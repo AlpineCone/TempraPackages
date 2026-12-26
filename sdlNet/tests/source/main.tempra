@@ -1,0 +1,113 @@
+// Is a server and its client at the same time, and sends a text from one to the other.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_net/SDL_net.h" as net;
+
+uint16 port = 24680;
+
+bool fails(str what)
+{
+    val error = sdl.SDL_GetError();
+    console.printLine("problem: {what}");
+    if (error != null)
+    {
+        console.printLine("{unsafe system.textFromC(error)}");
+    }
+    return false;
+}
+
+/// The next client, once it is there.
+?raw *var net.NET_StreamSocket accept(?raw *var net.NET_Server server)
+{
+    for (_ in 0..100)
+    {
+        var ?raw *var net.NET_StreamSocket client = null;
+        if (!net.NET_AcceptClient(server, &var client))
+        {
+            return null;
+        }
+        if (client != null)
+        {
+            return client;
+        }
+        sdl.SDL_Delay(20);
+    }
+    return null;
+}
+
+/// Reads 5 bytes and says whether they are "hello".
+bool hearsHello(?raw *var net.NET_StreamSocket from)
+{
+    var [16]uint8 bytes = [0; 16];
+    for (_ in 0..100)
+    {
+        val count = unsafe net.NET_ReadFromStreamSocket(from, &var bytes, 16);
+        if (count != 0)
+        {
+            return count == 5 && bytes[0] == 104 && bytes[4] == 111;
+        }
+        sdl.SDL_Delay(20);
+    }
+    return false;
+}
+
+bool talk()
+{
+    val address = net.NET_ResolveHostname("127.0.0.1");
+    if (address == null || net.NET_WaitUntilResolved(address, 5000) != net.NET_SUCCESS)
+    {
+        return fails("finding this computer");
+    }
+    defer net.NET_UnrefAddress(address);
+    val server = net.NET_CreateServer(address, port, 0);
+    if (server == null)
+    {
+        return fails("a server");
+    }
+    defer net.NET_DestroyServer(server);
+    val client = net.NET_CreateClient(address, port, 0);
+    if (client == null)
+    {
+        return fails("a client");
+    }
+    defer net.NET_DestroyStreamSocket(client);
+    val visitor = accept(server);
+    if (visitor == null || net.NET_WaitUntilConnected(client, 5000) != net.NET_SUCCESS)
+    {
+        return fails("the connection");
+    }
+    defer net.NET_DestroyStreamSocket(visitor);
+    var [5]uint8 hello = [104, 101, 108, 108, 111];
+    if (!unsafe net.NET_WriteToStreamSocket(client, &hello, 5) || !hearsHello(visitor))
+    {
+        return fails("what the server hears");
+    }
+    if (!unsafe net.NET_WriteToStreamSocket(visitor, &hello, 5) || !hearsHello(client))
+    {
+        return fails("what the client hears");
+    }
+    return true;
+}
+
+int32 main()
+{
+    val isStarted = net.NET_Init();
+    if (target.system == .Web)
+    {
+        console.printLine(if (isStarted) "a page should not have connections" else "everything works");
+        return if (isStarted) 1 else 0;
+    }
+    if (!isStarted)
+    {
+        _ = fails("SDL_net does not start");
+        return 1;
+    }
+    defer net.NET_Quit();
+    if (!talk())
+    {
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

@@ -1,0 +1,10 @@
+// Writes a picture in every format that SDL_image can write, and reads it again.
+
+Project project = Project
+{
+    name = "sdlImageTest",
+    parts = [Part { files = ["source/samples.c"], options = ["-std=c23"] }],
+    includeFolders = ["source"],
+    outputs = [Output { name = "sdlImageTest" }],
+    packages = [Package { name = "sdlImage", path = ".." }],
+};

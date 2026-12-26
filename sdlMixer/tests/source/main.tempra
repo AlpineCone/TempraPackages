@@ -1,0 +1,100 @@
+// Mixes sounds without a loudspeaker, and counts how often the wave goes up through zero.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_mixer/SDL_mixer.h" as mixing;
+unsafe import c "sounds.h" as sounds;
+
+string textOf(?raw *char8 text)
+{
+    return if (text == null) "" else "{unsafe system.textFromC(text)}";
+}
+
+struct Wave
+{
+    int32 times = 0; // It went up through zero.
+    float32 loudest = 0;
+}
+
+/// Plays the first quarter of a second.
+?Wave listen(?raw *var mixing.MIX_Mixer mixer, str name)
+{
+    val path = system.CText(name) catch (_) return null;
+    val audio = mixing.MIX_LoadAudio_IO(mixer, sounds.openSound(path.pointer), false, true);
+    if (audio == null)
+    {
+        return null;
+    }
+    defer mixing.MIX_DestroyAudio(audio);
+    val track = mixing.MIX_CreateTrack(mixer);
+    defer mixing.MIX_DestroyTrack(track);
+    if (!mixing.MIX_SetTrackAudio(track, audio) || !mixing.MIX_PlayTrack(track, 0))
+    {
+        return null;
+    }
+    var [12000]float32 samples = [0; 12000];
+    if (unsafe mixing.MIX_Generate(mixer, &var samples, 48000) <= 0)
+    {
+        return null;
+    }
+    var wave = Wave {};
+    for (i in 1..12000)
+    {
+        if (samples[i - 1] < 0 && samples[i] >= 0)
+        {
+            wave.times += 1;
+        }
+        if (samples[i] > wave.loudest)
+        {
+            wave.loudest = samples[i];
+        }
+    }
+    return wave;
+}
+
+int32 main()
+{
+    if (!mixing.MIX_Init())
+    {
+        console.printLine("SDL_mixer does not start");
+        return 1;
+    }
+    defer mixing.MIX_Quit();
+    for (i in 0..mixing.MIX_GetNumAudioDecoders())
+    {
+        console.print("{textOf(mixing.MIX_GetAudioDecoder(i))} ");
+    }
+    console.printLine("");
+    val spec = sdl.SDL_AudioSpec { format = sdl.SDL_AUDIO_F32LE, channels = 1, freq = 48000 };
+    val mixer = mixing.MIX_CreateMixer(&spec);
+    defer mixing.MIX_DestroyMixer(mixer);
+    var int32 problems = 0;
+    for (name in [
+        "tone.aiff", "tone.au", "tone.flac", "tone.mp3", "tone.ogg", "tone.opus", "tone.voc", "tone.wav", "tone.wv", "test.nsf",
+        "test.xm",
+    ])
+    {
+        val wave = listen(mixer, name);
+        if (wave == null)
+        {
+            problems += 1;
+            console.printLine("problem: {name}: {textOf(sdl.SDL_GetError())}");
+            continue;
+        }
+        console.printLine("{name}: {wave.times} waves, up to {wave.loudest}");
+        // The tone has 440 waves in a second.
+        val isTone = name.startsWith("tone");
+        if (wave.loudest < 0.01 || isTone && (wave.times < 100 || wave.times > 120))
+        {
+            problems += 1;
+            console.printLine("problem: this is another sound");
+        }
+    }
+    if (problems != 0)
+    {
+        console.printLine("{problems} problems");
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

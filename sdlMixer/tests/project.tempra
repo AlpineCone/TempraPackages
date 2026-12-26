@@ -1,0 +1,11 @@
+// Plays a sound in every format that SDL_mixer has, and listens to what comes out.
+
+Project project = Project
+{
+    name = "sdlMixerTest",
+    parts = [Part { files = ["source/sounds.c"], options = ["-std=c23"] }],
+    includeFolders = ["source"],
+    definitions = ["SDL_USE_GME"],
+    outputs = [Output { name = "sdlMixerTest" }],
+    packages = [Package { name = "sdlMixer", path = ".." }],
+};

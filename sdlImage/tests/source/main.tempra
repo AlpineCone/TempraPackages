@@ -1,0 +1,138 @@
+// Reads the same picture from files in every format, then writes it in every format that SDL_image
+// can write and reads it again.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_image/SDL_image.h" as image;
+unsafe import c "samples.h" as samples;
+
+string textOf(?raw *char8 text)
+{
+    return if (text == null) "" else "{unsafe system.textFromC(text)}";
+}
+
+/// How much the colors of two pictures differ on average, from 0 to 255. Pixels that cannot be
+/// seen do not count. The answer is 1000 for pictures with other sizes.
+int32 differenceOf(?raw *var sdl.SDL_Surface one, ?raw *var sdl.SDL_Surface other)
+{
+    if (one == null || other == null)
+    {
+        return 1000;
+    }
+    val width = unsafe one.w;
+    val height = unsafe one.h;
+    if (width != unsafe other.w || height != unsafe other.h)
+    {
+        return 1000;
+    }
+    var int32 sum = 0;
+    for (y in 0..height)
+    {
+        for (x in 0..width)
+        {
+            var [4]uint8 first = [0; 4];
+            var [4]uint8 second = [0; 4];
+            _ = sdl.SDL_ReadSurfacePixel(one, x, y, &var first[0], &var first[1], &var first[2], &var first[3]);
+            _ = sdl.SDL_ReadSurfacePixel(other, x, y, &var second[0], &var second[1], &var second[2], &var second[3]);
+            if (first[3] < 128 || second[3] < 128)
+            {
+                continue;
+            }
+            for (i in 0..3)
+            {
+                sum += if (first[i] > second[i]) first[i] - second[i] else second[i] - first[i];
+            }
+        }
+    }
+    return sum / (width * height * 3);
+}
+
+struct Checks
+{
+    int32 problems = 0;
+
+    void require(bool isFine, str what) var
+    {
+        if (!isFine)
+        {
+            problems += 1;
+            console.printLine("problem: {what}: {textOf(sdl.SDL_GetError())}");
+        }
+    }
+
+    void requireSame(?raw *var sdl.SDL_Surface wanted, ?raw *var sdl.SDL_Surface got, str what, int32 most = 6) var
+    {
+        val difference = differenceOf(wanted, got);
+        console.printLine("{what}: {difference}");
+        require(difference <= most, "{what} is another picture");
+        sdl.SDL_DestroySurface(got);
+    }
+}
+
+void readAll(var Checks checks, ?raw *var sdl.SDL_Surface wanted)
+{
+    checks.requireSame(wanted, image.IMG_LoadAVIF_IO(samples.openSample("sample.avif")), "avif");
+    checks.requireSame(wanted, image.IMG_LoadCUR_IO(samples.openSample("sample.cur")), "cur");
+    checks.requireSame(wanted, image.IMG_LoadICO_IO(samples.openSample("sample.ico")), "ico");
+    checks.requireSame(wanted, image.IMG_LoadJPG_IO(samples.openSample("sample.jpg")), "jpg");
+    checks.requireSame(wanted, image.IMG_LoadJXL_IO(samples.openSample("sample.jxl")), "jxl");
+    checks.requireSame(wanted, image.IMG_LoadPCX_IO(samples.openSample("sample.pcx")), "pcx");
+    checks.requireSame(wanted, image.IMG_LoadPNG_IO(samples.openSample("sample.png")), "png");
+    checks.requireSame(wanted, image.IMG_LoadPNM_IO(samples.openSample("sample.pnm")), "pnm");
+    checks.requireSame(wanted, image.IMG_LoadQOI_IO(samples.openSample("sample.qoi")), "qoi");
+    checks.requireSame(wanted, image.IMG_LoadTGA_IO(samples.openSample("sample.tga")), "tga");
+    checks.requireSame(wanted, image.IMG_LoadTIF_IO(samples.openSample("sample.tif")), "tif");
+    checks.requireSame(wanted, image.IMG_LoadWEBP_IO(samples.openSample("sample.webp")), "webp");
+    checks.requireSame(wanted, image.IMG_LoadXCF_IO(samples.openSample("sample.xcf")), "xcf");
+    checks.requireSame(wanted, image.IMG_LoadXPM_IO(samples.openSample("sample.xpm")), "xpm");
+    val drawing = image.IMG_LoadBMP_IO(samples.openSample("svg.bmp"));
+    checks.requireSame(drawing, image.IMG_LoadSVG_IO(samples.openSample("svg.svg")), "svg");
+    sdl.SDL_DestroySurface(drawing);
+}
+
+void writeAll(var Checks checks, ?raw *var sdl.SDL_Surface picture)
+{
+    for (kind in ["avif", "bmp", "gif", "jpg", "png", "tga", "webp"])
+    {
+        val name = system.CText(kind) catch (_) return;
+        val file = sdl.SDL_IOFromDynamicMem();
+        checks.require(image.IMG_SaveTyped_IO(picture, file, false, name.pointer), "writing {kind}");
+        console.printLine("{kind} takes {sdl.SDL_GetIOSize(file)} bytes");
+        _ = sdl.SDL_SeekIO(file, 0, sdl.SDL_IO_SEEK_SET);
+        checks.requireSame(picture, image.IMG_LoadTyped_IO(file, true, name.pointer), "{kind} that was written", 16);
+    }
+}
+
+void moveAll(var Checks checks)
+{
+    for (name in ["rgbrgb.ani", "rgbrgb.avifs", "rgbrgb.gif", "rgbrgb.png", "rgbrgb.webp"])
+    {
+        val path = system.CText(name) catch (_) return;
+        val pictures = image.IMG_LoadAnimation_IO(samples.openSample(path.pointer), true);
+        checks.require(pictures != null, name);
+        if (pictures != null)
+        {
+            console.printLine("{name} has {unsafe pictures.count} pictures");
+            checks.require(unsafe pictures.count > 1, "a picture that moves");
+        }
+        image.IMG_FreeAnimation(pictures);
+    }
+}
+
+int32 main()
+{
+    var checks = Checks {};
+    val picture = image.IMG_LoadBMP_IO(samples.openSample("sample.bmp"));
+    checks.require(picture != null, "bmp");
+    defer sdl.SDL_DestroySurface(picture);
+    readAll(var checks, picture);
+    writeAll(var checks, picture);
+    moveAll(var checks);
+    if (checks.problems != 0)
+    {
+        console.printLine("{checks.problems} problems");
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

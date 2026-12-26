@@ -1,0 +1,10 @@
+// Draws text with a font that is inside of the program, and looks at what comes out.
+
+Project project = Project
+{
+    name = "sdlTtfTest",
+    parts = [Part { files = ["source/font.c"], options = ["-std=c23"] }],
+    includeFolders = ["source"],
+    outputs = [Output { name = "sdlTtfTest" }],
+    packages = [Package { name = "sdlTtf", path = ".." }],
+};
