@@ -1,8 +1,9 @@
-// DXC includes this one unless Microsoft's compiler is there. Its own file of this name imitates
-// Windows on other systems. Here is Windows itself, with what 'WinIncludes.h' does for Microsoft's.
+// The file of this name in DXC imitates Windows on other systems, and is empty on Windows. There,
+// 'WinIncludes.h' has everything, but only with the headers of Visual Studio. With those that Tempra
+// brings along, it comes from here.
 #pragma once
 
-#ifdef __cplusplus
+#if defined(__cplusplus) && !defined(_MSC_VER)
 
 #undef _WIN32_WINNT
 #undef _WIN32_IE

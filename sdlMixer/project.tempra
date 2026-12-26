@@ -76,7 +76,7 @@ Part gme()
         files = ["external/libgme/gme/*.cpp"],
         includeFolders = ["external/libgme/gme"],
         definitions = ["BLARGG_LITTLE_ENDIAN=1", "VGM_YM2612_NUKED"],
-        options = ["-std=c++11", "-fwrapv"],
+        options = ["-std=c++17", "-fwrapv"],
     };
 }
 

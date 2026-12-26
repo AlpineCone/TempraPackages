@@ -34,7 +34,11 @@ Part image()
 
 Part zlib()
 {
-    return Part { files = ["external/zlib/*.c"], definitions = ["HAVE_HIDDEN", "Z_HAVE_UNISTD_H"] };
+    return Part
+    {
+        files = ["external/zlib/*.c"],
+        definitions = if (target.system == .Windows) ["HAVE_HIDDEN"] else ["HAVE_HIDDEN", "Z_HAVE_UNISTD_H"],
+    };
 }
 
 Part png()

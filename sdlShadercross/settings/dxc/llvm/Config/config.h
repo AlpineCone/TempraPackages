@@ -56,6 +56,10 @@
 #define LTDL_SHLIB_EXT ".so"
 #endif
 
+#ifdef __wasm__
+#define HAVE_DLFCN_H 1
+#endif
+
 #if !defined(_WIN32) && !defined(__wasm__)
 #define HAVE_PTHREAD_GETSPECIFIC 1
 #define HAVE_PTHREAD_H 1

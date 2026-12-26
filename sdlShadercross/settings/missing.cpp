@@ -23,6 +23,13 @@ hlsl::ParsedSemanticDefineList hlsl::CollectSemanticDefinesParsedByCompiler(
   return {};
 }
 
+#ifdef __wasm__
+#include <dlfcn.h>
+
+// DXC asks for the path of the program this way, and a page has none.
+extern "C" int dladdr(const void *, Dl_info *) { return 0; }
+#endif
+
 #ifdef _WIN32
 HRESULT CreateDxcDiaDataSource(REFIID, LPVOID *result) {
   *result = nullptr;
