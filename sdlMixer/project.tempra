@@ -64,7 +64,7 @@ Part wavpack()
     {
         files = ["external/wavpack/src/*.c"],
         includeFolders = ["external/wavpack/include"],
-        definitions = ["ENABLE_DSD"],
+        definitions = ["ENABLE_DSD", "HAVE___BUILTIN_CLZ"],
     };
 }
 
