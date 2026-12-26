@@ -1,0 +1,190 @@
+// Turns a shader into the form of every kind of graphics card, and looks at what comes out.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_shadercross/SDL_shadercross.h" as cross;
+
+// A brace in a text is written twice, because one alone begins a value.
+raw *char8 vertexSource = """
+    cbuffer Camera : register(b0, space1)
+    {{
+        float4x4 view;
+    }};
+
+    struct Output
+    {{
+        float3 color : TEXCOORD0;
+        float4 position : SV_Position;
+    }};
+
+    Output main(float3 position : TEXCOORD0)
+    {{
+        Output output;
+        output.color = position * 0.5 + 0.5;
+        output.position = mul(view, float4(position, 1.0));
+        return output;
+    }}
+    """;
+
+raw *char8 fragmentSource = """
+    Texture2D<float4> picture : register(t0, space2);
+    SamplerState smooth : register(s0, space2);
+
+    float4 main(float2 place : TEXCOORD0) : SV_Target0
+    {{
+        return picture.Sample(smooth, place) * BRIGHTNESS;
+    }}
+    """;
+
+raw *char8 computeSource = """
+    RWStructuredBuffer<uint> numbers : register(u0, space1);
+
+    [numthreads(8, 4, 1)]
+    void main(uint3 id : SV_DispatchThreadID)
+    {{
+        numbers[id.x] = countbits(id.x);
+    }}
+    """;
+
+raw *char8 brokenSource = "float4 main() : SV_Target0 {{ return nothing; }}";
+
+string textOf(?raw *char8 text)
+{
+    return if (text == null) "" else "{unsafe system.textFromC(text)}";
+}
+
+/// The first four bytes of what the library made, or 0 without anything.
+uint32 firstNumberOf(?raw *var void code)
+{
+    return if (code == null) 0 else unsafe *bitCast<raw *uint32>(code);
+}
+
+/// What the library wants to know about compiled code, still without the code.
+cross.SDL_ShaderCross_SPIRV_Info codeFor(cross.SDL_ShaderCross_ShaderStage stage)
+{
+    return cross.SDL_ShaderCross_SPIRV_Info
+    {
+        bytecode = null,
+        bytecode_size = 0,
+        entrypoint = "main",
+        shader_stage = stage,
+        props = 0,
+    };
+}
+
+struct Checks
+{
+    int32 problems = 0;
+
+    void require(bool isFine, str what) var
+    {
+        if (!isFine)
+        {
+            problems += 1;
+            console.printLine("problem: {what}: {textOf(sdl.SDL_GetError())}");
+        }
+    }
+
+    /// What is wrong with a shader has to come back as a text.
+    void refuse(raw *char8 source) var
+    {
+        val info = cross.SDL_ShaderCross_HLSL_Info
+        {
+            source = source,
+            entrypoint = "main",
+            include_dir = null,
+            defines = null,
+            shader_stage = cross.SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT,
+            props = 0,
+        };
+        val code = cross.SDL_ShaderCross_CompileSPIRVFromHLSL(&info, null);
+        defer sdl.SDL_free(code);
+        require(code == null, "a shader with a mistake is refused");
+        require(textOf(sdl.SDL_GetError()).contains("nothing"), "the message names the mistake");
+    }
+
+    /// Turns one shader into everything that SDL can give to a graphics card.
+    void compile(str name, raw *char8 source, cross.SDL_ShaderCross_ShaderStage stage) var
+    {
+        var defines = [
+            cross.SDL_ShaderCross_HLSL_Define { name = sdl.SDL_strdup("BRIGHTNESS"), value = sdl.SDL_strdup("0.5") },
+            cross.SDL_ShaderCross_HLSL_Define { name = null, value = null },
+        ];
+        defer sdl.SDL_free(defines[0].name);
+        defer sdl.SDL_free(defines[0].value);
+        val info = cross.SDL_ShaderCross_HLSL_Info
+        {
+            source = source,
+            entrypoint = "main",
+            include_dir = null,
+            defines = &var defines[0],
+            shader_stage = stage,
+            props = 0,
+        };
+
+        // Vulkan
+        var code = codeFor(stage);
+        val spirv = cross.SDL_ShaderCross_CompileSPIRVFromHLSL(&info, &var code.bytecode_size);
+        defer sdl.SDL_free(spirv);
+        val size = code.bytecode_size;
+        require(firstNumberOf(spirv) == 0x07230203 && size > 100, "{name} as SPIR-V");
+        if (spirv == null)
+        {
+            return;
+        }
+        console.printLine("{name}: {size} bytes of SPIR-V");
+
+        // Direct3D 12. The compiler also checks and signs what it made: without that, the 16 bytes
+        // after the first four are 0, and Windows refuses the shader.
+        var signed = codeFor(stage);
+        val dxil = cross.SDL_ShaderCross_CompileDXILFromHLSL(&info, &var signed.bytecode_size);
+        defer sdl.SDL_free(dxil);
+        require(firstNumberOf(dxil) == 0x43425844 && signed.bytecode_size > 100, "{name} as DXIL");
+        if (dxil != null)
+        {
+            console.printLine("{name}: {signed.bytecode_size} bytes of DXIL");
+            val words = unsafe sliceFrom(bitCast<raw *uint32>(dxil), 5);
+            require(words[1] != 0 || words[2] != 0, "{name} is signed");
+        }
+
+        // What the shader wants from the program
+        val bytes = unsafe bitCast<raw *uint8>(spirv);
+        if (stage == cross.SDL_SHADERCROSS_SHADERSTAGE_COMPUTE)
+        {
+            val found = cross.SDL_ShaderCross_ReflectComputeSPIRV(bytes, size, 0);
+            defer sdl.SDL_free(found);
+            require(found != null && unsafe found.threadcount_x == 8 && unsafe found.num_readwrite_storage_buffers == 1, "{name} described");
+        }
+        else
+        {
+            val found = cross.SDL_ShaderCross_ReflectGraphicsSPIRV(bytes, size, 0);
+            defer sdl.SDL_free(found);
+            require(found != null && unsafe found.num_inputs == 1 && unsafe found.num_outputs == 1, "{name} described");
+        }
+
+        // Metal
+        code.bytecode = bytes;
+        val metal = cross.SDL_ShaderCross_TranspileMSLFromSPIRV(&code);
+        defer sdl.SDL_free(metal);
+        require(metal != null, "{name} for Metal");
+        val hlsl = cross.SDL_ShaderCross_TranspileHLSLFromSPIRV(&code);
+        defer sdl.SDL_free(hlsl);
+        require(hlsl != null, "{name} as HLSL again");
+    }
+}
+
+int32 main()
+{
+    var checks = Checks {};
+    checks.require(cross.SDL_ShaderCross_Init(), "SDL_shadercross starts");
+    defer cross.SDL_ShaderCross_Quit();
+    checks.compile("vertex shader", vertexSource, cross.SDL_SHADERCROSS_SHADERSTAGE_VERTEX);
+    checks.compile("fragment shader", fragmentSource, cross.SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT);
+    checks.compile("compute shader", computeSource, cross.SDL_SHADERCROSS_SHADERSTAGE_COMPUTE);
+    checks.refuse(brokenSource);
+    if (checks.problems == 0)
+    {
+        console.printLine("everything works");
+    }
+    return if (checks.problems == 0) 0 else 1;
+}

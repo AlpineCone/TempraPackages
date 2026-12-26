@@ -1,0 +1,11 @@
+// Text in simple languages needs neither HarfBuzz nor letters in color.
+
+Project project = Project
+{
+    name = "sdlTtfSmall",
+    includeFolders = ["../source"],
+    parts = [Part { files = ["../source/font.c"], options = ["-std=c23"] }],
+    outputs = [Output { name = "sdlTtfSmall" }],
+    packages = [Package { name = "sdlTtf", path = "../.." }],
+    definitions = ["SDL_NO_HARFBUZZ", "SDL_NO_PLUTOSVG"],
+};

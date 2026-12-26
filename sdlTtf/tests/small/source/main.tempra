@@ -1,0 +1,28 @@
+// Draws a text without HarfBuzz.
+import std.console;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_ttf/SDL_ttf.h" as ttf;
+unsafe import c "font.h" as font;
+
+int32 main()
+{
+    if (!ttf.TTF_Init())
+    {
+        console.printLine("SDL_ttf does not start");
+        return 1;
+    }
+    defer ttf.TTF_Quit();
+    var int32 major = 0;
+    ttf.TTF_GetHarfBuzzVersion(&var major, null, null);
+    val roboto = ttf.TTF_OpenFontIO(font.openFont(), true, 40);
+    defer ttf.TTF_CloseFont(roboto);
+    val picture = ttf.TTF_RenderText_Blended(roboto, "abc", 0, sdl.SDL_Color { r = 255, g = 255, b = 255, a = 255 });
+    defer sdl.SDL_DestroySurface(picture);
+    if (major != 0 || picture == null || unsafe picture.w < 50)
+    {
+        console.printLine("this should be text without HarfBuzz");
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

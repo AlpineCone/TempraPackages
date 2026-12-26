@@ -1,0 +1,105 @@
+// Draws text in several ways, and counts the pixels that have something on them.
+import std.console;
+import std.system;
+unsafe import c "SDL3/SDL.h" as sdl;
+unsafe import c "SDL3_ttf/SDL_ttf.h" as ttf;
+unsafe import c "font.h" as font;
+
+string textOf(?raw *char8 text)
+{
+    return if (text == null) "" else "{unsafe system.textFromC(text)}";
+}
+
+struct Checks
+{
+    int32 problems = 0;
+
+    void require(bool isFine, str what) var
+    {
+        if (!isFine)
+        {
+            problems += 1;
+            console.printLine("problem: {what}: {textOf(sdl.SDL_GetError())}");
+        }
+    }
+
+    /// A picture of text has to have both letters and room around them.
+    void requireText(?raw *var sdl.SDL_Surface picture, str what) var
+    {
+        if (picture == null)
+        {
+            require(false, what);
+            return;
+        }
+        defer sdl.SDL_DestroySurface(picture);
+        val width = unsafe picture.w;
+        val height = unsafe picture.h;
+        var int32 filled = 0;
+        for (y in 0..height)
+        {
+            for (x in 0..width)
+            {
+                var uint8 red = 0;
+                var uint8 alpha = 0;
+                _ = sdl.SDL_ReadSurfacePixel(picture, x, y, &var red, null, null, &var alpha);
+                if (red > 128 && alpha > 128)
+                {
+                    filled += 1;
+                }
+            }
+        }
+        console.printLine("{what}: {width} x {height}");
+        require(filled > 200 && filled < width * height / 2, "{what}, {filled} pixels");
+    }
+}
+
+int32 main()
+{
+    var checks = Checks {};
+    if (!ttf.TTF_Init())
+    {
+        console.printLine("SDL_ttf does not start");
+        return 1;
+    }
+    defer ttf.TTF_Quit();
+    var int32 major = 0;
+    ttf.TTF_GetHarfBuzzVersion(&var major, null, null);
+    checks.require(major > 0, "HarfBuzz");
+
+    val roboto = ttf.TTF_OpenFontIO(font.openFont(), true, 40);
+    if (roboto == null)
+    {
+        console.printLine("the font does not open");
+        return 1;
+    }
+    defer ttf.TTF_CloseFont(roboto);
+    val white = sdl.SDL_Color { r = 255, g = 255, b = 255, a = 255 };
+    val black = sdl.SDL_Color { r = 0, g = 0, b = 0, a = 255 };
+    checks.requireText(ttf.TTF_RenderText_Solid(roboto, "abcab", 0, white), "simple text");
+    checks.requireText(ttf.TTF_RenderText_Blended(roboto, "abcab", 0, white), "smooth text");
+    checks.requireText(ttf.TTF_RenderText_LCD(roboto, "abcab", 0, white, black), "text for flat screens");
+    checks.requireText(ttf.TTF_RenderText_Blended_Wrapped(roboto, "abc\nabc", 0, white, 0), "two lines");
+    ttf.TTF_SetFontStyle(roboto, ttf.TTF_STYLE_BOLD | ttf.TTF_STYLE_ITALIC);
+    checks.requireText(ttf.TTF_RenderText_Blended(roboto, "abcab", 0, white), "bold and slanted text");
+    ttf.TTF_SetFontStyle(roboto, ttf.TTF_STYLE_NORMAL);
+    checks.require(ttf.TTF_SetFontDirection(roboto, ttf.TTF_DIRECTION_RTL), "text from right to left");
+    checks.requireText(ttf.TTF_RenderText_Blended(roboto, "abcab", 0, white), "text from right to left");
+
+    val engine = ttf.TTF_CreateSurfaceTextEngine();
+    checks.require(engine != null, "an engine for text");
+    defer ttf.TTF_DestroySurfaceTextEngine(engine);
+    val text = ttf.TTF_CreateText(engine, roboto, "cab", 0);
+    checks.require(text != null, "a text to draw again and again");
+    defer ttf.TTF_DestroyText(text);
+    val picture = sdl.SDL_CreateSurface(100, 60, sdl.SDL_PIXELFORMAT_RGBA32);
+    checks.require(ttf.TTF_DrawSurfaceText(text, 5, 5, picture), "drawing a text");
+    checks.requireText(picture, "drawn text");
+
+    if (checks.problems != 0)
+    {
+        console.printLine("{checks.problems} problems");
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

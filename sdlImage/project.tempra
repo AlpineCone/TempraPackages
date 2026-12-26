@@ -1,0 +1,226 @@
+// SDL_image, which reads and writes pictures: https://github.com/libsdl-org/SDL_image
+//
+// 'external' has a library for each of the larger formats. Each is a part with settings of its own,
+// and 'settings' has what their builds would find out about a computer.
+
+Project project = Project
+{
+    name = "sdlImage",
+    version = "3.4.8",
+    includeFolders = ["include"],
+    packages = [Package { name = "sdl", path = "../sdl" }],
+    parts = [
+        image(), zlib(), png(), jpeg(), tiff(), webp(), webpForSse41(), avif(), aom(), dav1d(), dav1dFor(8), dav1dFor(16),
+        jxl(), brotli(),
+    ],
+};
+
+Part image()
+{
+    return Part
+    {
+        files = if (target.system == .Web) ["src/*.c", "settings/web.c"] else ["src/*.c"],
+        includeFolders = [
+            "settings", "settings/png", "settings/tiff", "external/libavif/include", "external/libjxl/android",
+            "external/libjxl/lib/include", "external/libpng", "external/libtiff/libtiff", "external/libwebp/src", "external/zlib",
+        ],
+        // 'settings/SDL3_image/SDL_image.h' adds the larger formats. macOS uses the same code as all others.
+        definitions = [
+            "SDL_IMAGE_USE_COMMON_BACKEND", "USE_STBIMAGE", "LOAD_ANI", "LOAD_BMP", "LOAD_GIF", "LOAD_JPG", "LOAD_LBM",
+            "LOAD_PCX", "LOAD_PNG", "LOAD_PNM", "LOAD_QOI", "LOAD_SVG", "LOAD_TGA", "LOAD_XCF", "LOAD_XPM", "LOAD_XV",
+        ],
+    };
+}
+
+Part zlib()
+{
+    return Part
+    {
+        files = ["external/zlib/*.c"],
+        definitions = if (target.system == .Windows) ["HAVE_HIDDEN"] else ["HAVE_HIDDEN", "Z_HAVE_UNISTD_H"],
+    };
+}
+
+Part png()
+{
+    var files = List<string>();
+    files.add("external/libpng/*.c");
+    if (target.architecture == .X64)
+    {
+        files.add("external/libpng/intel/*.c");
+    }
+    if (target.architecture == .Arm64)
+    {
+        files.add("external/libpng/arm/*.c");
+    }
+    return Part { files = files, includeFolders = ["settings/png", "external/libpng", "external/zlib"] };
+}
+
+/// Only pictures in TIFF use this one. SDL_image itself reads JPEG with a file of its own.
+Part jpeg()
+{
+    return Part { files = ["external/jpeg/*.c"], includeFolders = ["external/jpeg/android", "external/jpeg"] };
+}
+
+Part tiff()
+{
+    var files = List<string>();
+    for (name in [
+        "aux", "close", "codec", "color", "compress", "dir", "dirinfo", "dirread", "dirwrite", "dumpmode", "error",
+        "extension", "fax3", "fax3sm", "flush", "getimage", "hash_set", "jpeg", "luv", "lzw", "next", "ojpeg", "open",
+        "packbits", "pixarlog", "predict", "print", "read", "strip", "swab", "thunder", "tile", "version", "warning",
+        "write", "zip",
+    ])
+    {
+        files.add("external/libtiff/libtiff/tif_{name}.c");
+    }
+    files.add(if (target.system == .Windows) "external/libtiff/libtiff/tif_win32.c" else "external/libtiff/libtiff/tif_unix.c");
+    return Part
+    {
+        files = files,
+        includeFolders = [
+            "settings/tiff", "external/libtiff/libtiff", "external/jpeg/android", "external/jpeg", "external/zlib",
+        ],
+    };
+}
+
+List<string> webpDefinitions()
+{
+    var definitions = List<string>();
+    if (target.system != .Web)
+    {
+        definitions.add("WEBP_USE_THREAD");
+    }
+    if (target.architecture == .X64)
+    {
+        definitions.add("WEBP_HAVE_SSE41");
+    }
+    return definitions;
+}
+
+Part webp()
+{
+    var files = List<string>();
+    for (folder in ["sharpyuv", "src/dec", "src/demux", "src/enc", "src/mux", "src/utils"])
+    {
+        files.add("external/libwebp/{folder}/*.c");
+    }
+    for (name in [
+        "alpha_processing", "alpha_processing_neon", "alpha_processing_sse2", "cost", "cost_neon", "cost_sse2", "cpu",
+        "dec", "dec_clip_tables", "dec_neon", "dec_sse2", "enc", "enc_neon", "enc_sse2", "filters", "filters_neon",
+        "filters_sse2", "lossless", "lossless_enc", "lossless_enc_neon", "lossless_enc_sse2", "lossless_neon",
+        "lossless_sse2", "rescaler", "rescaler_neon", "rescaler_sse2", "ssim", "ssim_sse2", "upsampling",
+        "upsampling_neon", "upsampling_sse2", "yuv", "yuv_neon", "yuv_sse2",
+    ])
+    {
+        files.add("external/libwebp/src/dsp/{name}.c");
+    }
+    return Part
+    {
+        files = files,
+        includeFolders = ["external/libwebp", "external/libwebp/src"],
+        definitions = webpDefinitions(),
+    };
+}
+
+/// libwebp uses these only if the processor has them.
+Part webpForSse41()
+{
+    return Part
+    {
+        files = ["external/libwebp/src/dsp/*_sse41.c"],
+        includeFolders = ["external/libwebp", "external/libwebp/src"],
+        definitions = webpDefinitions(),
+        options = if (target.architecture == .X64) ["-msse4.1"] else [],
+    };
+}
+
+Part avif()
+{
+    return Part
+    {
+        files = ["external/libavif/src/*.c", "external/libavif/third_party/libyuv/source/*.c"],
+        includeFolders = [
+            "external/libavif/include", "external/libavif/third_party/libyuv/include", "settings/dav1d", "external/dav1d/include",
+            "external/aom", "external/libwebp",
+        ],
+        definitions = ["AVIF_CODEC_DAV1D", "AVIF_CODEC_AOM", "AVIF_CODEC_AOM_ENCODE", "AVIF_LIBSHARPYUV_ENABLED"],
+    };
+}
+
+/// Writes AVIF.
+Part aom()
+{
+    return Part
+    {
+        files = [
+            "settings/aom/config/aom_config.c", "external/aom/aom/src/*.c", "external/aom/aom_dsp/*.c",
+            "external/aom/aom_dsp/flow_estimation/*.c", "external/aom/aom_mem/*.c", "external/aom/aom_scale/*.c",
+            "external/aom/aom_scale/generic/*.c", "external/aom/aom_util/*.c", "external/aom/av1/*.c", "external/aom/common/*.c",
+            "external/aom/av1/common/*.c", "external/aom/av1/encoder/*.c", "external/aom/third_party/fastfeat/*.c",
+            "external/aom/third_party/vector/*.c",
+        ],
+        includeFolders = ["settings/aom", "external/aom"],
+    };
+}
+
+List<string> dav1dFolders()
+{
+    return ["settings/dav1d", "external/dav1d", "external/dav1d/include"];
+}
+
+/// Reads AVIF.
+Part dav1d()
+{
+    var files = List<string>();
+    for (name in [
+        "cdf", "cpu", "data", "decode", "dequant_tables", "getbits", "intra_edge", "itx_1d", "lf_mask", "lib", "log", "mem",
+        "msac", "obu", "picture", "qm", "ref", "refmvs", "scan", "tables", "thread_task", "warpmv", "wedge",
+    ])
+    {
+        files.add("external/dav1d/src/{name}.c");
+    }
+    if (target.system == .Windows)
+    {
+        files.add("external/dav1d/src/win32/thread.c");
+    }
+    return Part { files = files, includeFolders = dav1dFolders() };
+}
+
+/// These files are there once for colors with 8 bits, and once for more.
+Part dav1dFor(int32 bits)
+{
+    return Part { files = ["external/dav1d/src/*_tmpl.c"], includeFolders = dav1dFolders(), definitions = ["BITDEPTH={bits}"] };
+}
+
+Part jxl()
+{
+    return Part
+    {
+        files = [
+            "external/libjxl/lib/jxl/*.cc", "external/libjxl/lib/jxl/base/*.cc", "external/libjxl/lib/jxl/jpeg/*.cc",
+            "external/libjxl/lib/jxl/modular/*.cc", "external/libjxl/lib/jxl/modular/encoding/*.cc",
+            "external/libjxl/lib/jxl/modular/transform/*.cc", "external/libjxl/lib/jxl/render_pipeline/*.cc",
+            "external/libjxl/third_party/highway/hwy/*.cc",
+        ],
+        includeFolders = [
+            "external/libjxl", "external/libjxl/android", "external/libjxl/lib/include", "external/libjxl/third_party/highway",
+            "external/libjxl/third_party/brotli/c/include",
+        ],
+        definitions = [
+            "JXL_INTERNAL_LIBRARY_BUILD", "JPEGXL_MAJOR_VERSION=0", "JPEGXL_MINOR_VERSION=7", "JPEGXL_PATCH_VERSION=2",
+            "JPEGXL_ENABLE_TRANSCODE_JPEG=1", "HWY_DISABLED_TARGETS=(HWY_AVX3|HWY_AVX3_DL|HWY_AVX3_ZEN4)",
+        ],
+        options = ["-std=c++17"],
+    };
+}
+
+/// Only JPEG XL uses this one.
+Part brotli()
+{
+    return Part
+    {
+        files = ["external/libjxl/third_party/brotli/c/common/*.c", "external/libjxl/third_party/brotli/c/dec/*.c"],
+        includeFolders = ["external/libjxl/third_party/brotli/c/include"],
+    };
+}

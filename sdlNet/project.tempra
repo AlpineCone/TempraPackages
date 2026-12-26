@@ -1,0 +1,19 @@
+// SDL_net, which sends data to other computers: https://github.com/libsdl-org/SDL_net
+//
+// Pages cannot open connections of this kind. There, all functions exist and say that they fail.
+
+Project project = Project
+{
+    name = "sdlNet",
+    version = "3.2.0",
+    includeFolders = ["include"],
+    packages = [Package { name = "sdl", path = "../sdl" }],
+    libraries = if (target.system == .Windows) ["iphlpapi", "ws2_32"] else [],
+    parts = [
+        Part
+        {
+            files = [if (target.system == .Web) "src/SDL_net_stub_only.c" else "src/SDL_net.c"],
+            definitions = ["HAVE_GETIFADDRS"],
+        },
+    ],
+};

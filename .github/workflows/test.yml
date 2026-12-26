@@ -13,12 +13,17 @@ jobs:
     # Private repositories pay for each minute.
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.system.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.library.name == 'sdlShadercross' && 90 || 30 }} # It has over 1,000 files.
     strategy:
       fail-fast: false
       matrix:
         library:
           - { name: sdl, programs: sdlTest small/sdlSmall noVideo/sdlNoVideo }
+          - { name: sdlImage, programs: sdlImageTest }
+          - { name: sdlMixer, programs: sdlMixerTest }
+          - { name: sdlNet, programs: sdlNetTest }
+          - { name: sdlShadercross, programs: sdlShadercrossTest }
+          - { name: sdlTtf, programs: sdlTtfTest small/sdlTtfSmall }
         system:
           - { package: linux-x64, runner: ubuntu-24.04 }
           - { package: linux-arm64, runner: ubuntu-24.04-arm }
@@ -64,6 +69,16 @@ jobs:
           for program in ${{ matrix.library.programs }}; do
             $run "../${{ matrix.library.name }}/tests/$(dirname "$program")/build/O0/$(basename "$program")" || exit 1
           done
+      # The compiler takes the headers and libraries of Visual Studio where it is there. Without it, it has its own.
+      - name: Without Visual Studio
+        if: matrix.system.package == 'windows-x64'
+        run: |
+          compiler="$PWD/compiler/tempra"
+          for program in ${{ matrix.library.programs }}; do
+            folder="$PWD/${{ matrix.library.name }}/tests/$(dirname "$program")"
+            (cd "$folder" && "$compiler" build --target x86_64-w64-windows-gnu) || exit 1
+            (cd files && "$folder/build/x86_64-w64-windows-gnu/O0/$(basename "$program")") || exit 1
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,11 +89,11 @@ jobs:
     name: ${{ matrix.library }} (web)
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        library: [sdl]
+        library: [sdl, sdlImage, sdlMixer, sdlNet, sdlShadercross, sdlTtf]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -99,6 +114,13 @@ jobs:
         run: |
           chmod +x compiler/*
           compiler="$PWD/compiler/tempra"
-          cd ${{ matrix.library }}/tests/web
-          "$compiler" build --target web
-          python3 run.py google-chrome
+          # Where a program draws or listens, it needs a page. The others run without one.
+          if [ -d ${{ matrix.library }}/tests/web ]; then
+            cd ${{ matrix.library }}/tests/web
+            "$compiler" build --target web
+            python3 run.py google-chrome
+          else
+            cd ${{ matrix.library }}/tests
+            "$compiler" build --target web
+            node build/web/O0/${{ matrix.library }}Test.js
+          fi

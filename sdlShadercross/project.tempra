@@ -1,0 +1,172 @@
+// SDL_shadercross, which turns shaders into the form that each graphics card wants:
+// https://github.com/libsdl-org/SDL_shadercross
+//
+// It brings along DXC, the compiler of Microsoft for HLSL, and SPIRV-Cross. DXC is a version of LLVM and Clang, so the
+// first build of a program takes several minutes. Later ones use what is there.
+
+Project project = Project
+{
+    name = "sdlShadercross",
+    version = "3.0.0",
+    includeFolders = ["include"],
+    packages = [Package { name = "sdl", path = "../sdl" }],
+    libraries = if (target.system == .Windows) ["advapi32", "ole32", "oleaut32", "psapi", "shell32", "uuid", "version"] else [],
+    parts = [shadercross(), spirvCross(), spirvTools(), llvm(), llvmInC(), clang(), replacements()],
+};
+
+val dxc = "external/DirectXShaderCompiler";
+
+Part shadercross()
+{
+    return Part
+    {
+        files = ["src/*.c"],
+        includeFolders = ["external/SPIRV-Cross"],
+        // 'settings/missing.cpp' has the reason for the second one.
+        definitions = if (target.system == .Windows) ["SDL_SHADERCROSS_DXC", "DxcCreateInstance=dxcCreateInstance"] else ["SDL_SHADERCROSS_DXC"],
+    };
+}
+
+Part spirvCross()
+{
+    return Part
+    {
+        files = ["external/SPIRV-Cross/*.cpp"],
+        includeFolders = ["external/SPIRV-Cross"],
+        definitions = [
+            "SPIRV_CROSS_C_API_CPP=1", "SPIRV_CROSS_C_API_GLSL=1", "SPIRV_CROSS_C_API_HLSL=1", "SPIRV_CROSS_C_API_MSL=1",
+            "SPIRV_CROSS_C_API_REFLECT=1",
+        ],
+        options = ["-std=c++17"],
+    };
+}
+
+/// Checks and optimizes SPIR-V for DXC.
+Part spirvTools()
+{
+    return Part
+    {
+        files = [
+            "external/SPIRV-Tools/source/*.cpp", "external/SPIRV-Tools/source/opt/*.cpp", "external/SPIRV-Tools/source/util/*.cpp",
+            "external/SPIRV-Tools/source/val/*.cpp",
+        ],
+        includeFolders = [
+            "generated/external/SPIRV-Tools", "external/SPIRV-Tools", "external/SPIRV-Tools/include", "external/SPIRV-Headers/include",
+        ],
+        options = ["-std=c++17"],
+    };
+}
+
+List<string> dxcFolders()
+{
+    // On Windows, the first one stands in for ATL and the DIA SDK, which only Visual Studio has.
+    var folders = List<string>();
+    if (target.system == .Windows)
+    {
+        folders.add("settings/dxcWindows");
+    }
+    for (folder in [
+        "settings/dxc", "generated/include", "generated/lib/DxilPIXPasses", "generated/lib/DxilValidation",
+        "generated/lib/HLSL", "generated/tools/clang/include", "generated/tools/clang/lib/Basic",
+        "generated/tools/clang/lib/Sema", "generated/tools/clang/tools/dxcompiler", "generated/utils/version",
+    ])
+    {
+        folders.add(string(folder));
+    }
+    for (folder in [
+        "include", "include/llvm/llvm_assert", "tools/clang/include", "tools/clang/tools/dxcompiler", "tools/clang/tools/dxcvalidator",
+    ])
+    {
+        folders.add("{dxc}/{folder}");
+    }
+    for (folder in ["include/directx", "include/wsl/stubs"])
+    {
+        if (target.system != .Windows || folder == "include/directx")
+        {
+            folders.add("{dxc}/external/DirectX-Headers/{folder}");
+        }
+    }
+    folders.add("external/SPIRV-Headers/include");
+    folders.add("external/SPIRV-Tools/include");
+    return folders;
+}
+
+List<string> dxcDefinitions()
+{
+    // 'settings/missing.cpp' has the reason for the last one.
+    var List<string> definitions = [
+        "ENABLE_SPIRV_CODEGEN", "NDEBUG", "SUPPORT_QUERY_GIT_COMMIT_INFO", "_CINDEX_LIB_", "__STDC_CONSTANT_MACROS",
+        "__STDC_FORMAT_MACROS", "__STDC_LIMIT_MACROS", "DllMain=dxcMain",
+    ];
+    if (target.system == .Windows)
+    {
+        // DXC is a part of the program here, and no DLL.
+        definitions.add("DXC_API_IMPORT=");
+        definitions.add("dllexport=");
+    }
+    return definitions;
+}
+
+/// The part of DXC that is LLVM, with what writes DXIL.
+Part llvm()
+{
+    var files = List<string>();
+    for (folder in [
+        "Analysis", "Analysis/IPA", "AsmParser", "Bitcode/Reader", "Bitcode/Writer", "DXIL", "DxcBindingTable",
+        "DxcSupport", "DxilCompression", "DxilContainer", "DxilHash", "DxilPIXPasses", "DxilRootSignature",
+        "DxilValidation", "HLSL", "IR", "IRReader", "Linker", "MSSupport", "Option", "PassPrinters", "ProfileData",
+        "Support", "Target", "Transforms/IPO", "Transforms/InstCombine", "Transforms/Scalar", "Transforms/Utils",
+    ])
+    {
+        files.add("{dxc}/lib/{folder}/*.cpp");
+    }
+    return Part
+    {
+        files = files,
+        includeFolders = dxcFolders(),
+        definitions = dxcDefinitions(),
+        options = ["-std=gnu++17", "-fms-extensions", "-fno-strict-aliasing"],
+    };
+}
+
+Part llvmInC()
+{
+    return Part
+    {
+        files = ["external/DirectXShaderCompiler/lib/DxilCompression/*.c", "external/DirectXShaderCompiler/lib/Support/*.c"],
+        includeFolders = dxcFolders(),
+        definitions = dxcDefinitions(),
+        options = ["-fno-strict-aliasing"],
+    };
+}
+
+Part replacements()
+{
+    return Part
+    {
+        files = ["settings/missing.cpp"],
+        includeFolders = dxcFolders(),
+        definitions = dxcDefinitions(),
+        options = ["-std=gnu++17", "-fms-extensions"],
+    };
+}
+
+/// The part of DXC that is Clang, with what writes SPIR-V.
+Part clang()
+{
+    var files = List<string>();
+    for (folder in [
+        "lib/AST", "lib/Analysis", "lib/Basic", "lib/CodeGen", "lib/Driver", "lib/Edit", "lib/Frontend", "lib/Lex",
+        "lib/Parse", "lib/SPIRV", "lib/Sema", "tools/dxcompiler", "tools/dxcvalidator",
+    ])
+    {
+        files.add("{dxc}/tools/clang/{folder}/*.cpp");
+    }
+    return Part
+    {
+        files = files,
+        includeFolders = dxcFolders(),
+        definitions = dxcDefinitions(),
+        options = ["-std=gnu++17", "-fms-extensions", "-fno-strict-aliasing"],
+    };
+}

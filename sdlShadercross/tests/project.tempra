@@ -1,0 +1,8 @@
+// Turns a shader into the form of every kind of graphics card.
+
+Project project = Project
+{
+    name = "sdlShadercrossTest",
+    outputs = [Output { name = "sdlShadercrossTest" }],
+    packages = [Package { name = "sdlShadercross", path = ".." }],
+};

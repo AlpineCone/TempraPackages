@@ -117,7 +117,7 @@ void playSound(var shared.Checks checks)
     checks.require(sdl.SDL_GetAudioStreamQueued(stream) == 0, "playing all of the sound");
     sdl.SDL_DestroyAudioStream(stream);
     sdl.SDL_QuitSubSystem(sdl.SDL_INIT_AUDIO);
-    var uint64 size = 0;
+    var usize size = 0;
     val written = sdl.SDL_LoadFile("sdl-sound.raw", &var size);
     checks.require(written != null && size >= 2205 * 4, "the file with the sound");
     sdl.SDL_free(written);
