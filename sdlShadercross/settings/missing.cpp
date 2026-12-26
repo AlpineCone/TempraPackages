@@ -24,9 +24,9 @@ hlsl::ParsedSemanticDefineList hlsl::CollectSemanticDefinesParsedByCompiler(
   return {};
 }
 
-#ifndef _MSC_VER
-// Clang has the version of its language as constants here. They have a value where they are declared,
-// but some places take their address, which only Microsoft's linker is fine with.
+#if defined(_WIN32) && !defined(_MSC_VER)
+// What Clang knows about its language are constants here. They have a value where they are declared, but
+// some places take their address. DXC leaves this part out on Windows, for Microsoft's linker.
 #define LANGOPT(Name, Bits, Default, Description) const unsigned clang::LangOptionsBase::Name;
 #define LANGOPT_BOOL(Name, Default, Description) const bool clang::LangOptionsBase::Name;
 #define ENUM_LANGOPT(Name, Type, Bits, Default, Description)
