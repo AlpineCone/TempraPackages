@@ -42,7 +42,8 @@ SDL has pieces of JavaScript in its C code, which become functions when they fir
 ## Turning parts off
 
 A program that needs less gets smaller this way. The names go into `definitions` of the project
-that uses the package, and the files of the package stay as they are:
+that uses the package, and the files of the package stay as they are. The compiled library has all parts, so this
+needs the source files, which `tempra add sdl --sources` or `tempra update sdl --sources` gets:
 
 ```tempra
 Project project = Project

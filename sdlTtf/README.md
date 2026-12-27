@@ -26,7 +26,7 @@ inside of the program: `ttf.TTF_OpenFontIO` opens it, as in the test.
 ## Turning parts off
 
 A program that needs less gets smaller this way. The names go into `definitions` of the project that uses the
-package:
+package. That needs the source files, which `tempra update sdlTtf --sources` gets:
 
 | Name | What it turns off |
 |---|---|
