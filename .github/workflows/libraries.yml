@@ -1,0 +1,180 @@
+name: Libraries
+
+# Compiles each package into libraries for all systems, tests them, and makes a release of them that
+# 'tempra add' finds. A release belongs to one content of the folder of a package: its name ends with the
+# number that Git has for that folder. So only packages that have changed are compiled again.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # On the main branch, every version gets its libraries.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  find:
+    name: Find what has changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      packages: ${{ steps.packages.outputs.packages }}
+      run: ${{ steps.compiler.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Find packages without a release
+        id: packages
+        run: |
+          missing=()
+          for project in */project.tempra; do
+            name=$(dirname "$project")
+            number=$(git rev-parse "HEAD:$name")
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/prebuilt-$name-${number:0:12}" --silent 2> answer; then continue; fi
+            # Anything else than 'there is none' is an error.
+            grep -q "HTTP 404" answer || { cat answer; exit 1; }
+            missing+=("$name")
+          done
+          echo "without a release: ${missing[*]}"
+          echo "packages=$(jq -cn '$ARGS.positional' --args "${missing[@]}")" >> "$GITHUB_OUTPUT"
+      # A branch of Tempra with the same name comes first, for changes that belong together.
+      - name: Find the newest compiler
+        id: compiler
+        run: |
+          for branch in "$GITHUB_REF_NAME" main; do
+            list="repos/AlpineCone/Tempra/actions/workflows/test.yml/runs?branch=$branch&status=success&per_page=1"
+            run=$(gh api "$list" --jq '.workflow_runs[0].id // empty')
+            if [ -n "$run" ]; then break; fi
+          done
+          echo "the compiler is from the branch $branch"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.package }} (${{ matrix.target.name }})
+    needs: find
+    if: needs.find.outputs.packages != '[]'
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: ${{ matrix.package == 'sdlShadercross' && 180 || 45 }} # It has almost 900 files.
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.find.outputs.packages) }}
+        # Those without a runner of their own are only linked, and not run.
+        target:
+          - { name: x64-linux, runner: ubuntu-24.04, compiler: linux-x64 }
+          - { name: arm64-linux, runner: ubuntu-24.04-arm, compiler: linux-arm64 }
+          - { name: x64-macos, runner: macos-15-intel, compiler: macos-x64 }
+          - { name: arm64-macos, runner: macos-15, compiler: macos-arm64 }
+          # For computers with Visual Studio, and for those without it.
+          - { name: x64-windows, runner: windows-2025, compiler: windows-x64 }
+          - { name: x64-windows-gnu, runner: windows-2025, compiler: windows-x64, triple: x86_64-w64-windows-gnu }
+          - { name: arm64-windows, runner: windows-11-arm, compiler: windows-arm64 }
+          - { name: arm64-windows-gnu, runner: windows-11-arm, compiler: windows-arm64, triple: aarch64-w64-windows-gnu }
+          - { name: x64-android, runner: ubuntu-24.04, compiler: linux-x64 }
+          - { name: arm64-android, runner: ubuntu-24.04, compiler: linux-x64 }
+          - { name: web, runner: ubuntu-24.04, compiler: linux-x64 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PACKAGE: ${{ matrix.package }}
+      TARGET: ${{ matrix.target.triple || matrix.target.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tempra-${{ matrix.target.compiler }}
+          path: compiler
+          repository: AlpineCone/Tempra
+          run-id: ${{ needs.find.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Pack
+        run: |
+          chmod +x compiler/*
+          compiler="$PWD/compiler/tempra"
+          # Programs that define one of these macros need the source files.
+          (cd "$PACKAGE" && "$compiler" pack --target "$TARGET" -o "../packed/$PACKAGE" --setting 'SDL_NO_*' --setting 'SDL_USE_*')
+          ls -l "packed/$PACKAGE/prebuilt/${{ matrix.target.name }}"
+      - name: Build the test with the library
+        run: |
+          compiler="$PWD/compiler/tempra"
+          mkdir tried
+          cp -r sdl tried/sdl # The others need it. It has a test of its own.
+          rm -rf "tried/$PACKAGE"
+          cp -r "packed/$PACKAGE" "tried/$PACKAGE"
+          cp -r "$PACKAGE/tests" "tried/$PACKAGE/tests"
+          cd "tried/$PACKAGE/tests"
+          sed -i.old '/definitions = .*SDL_USE_/d' project.tempra
+          if [ "$TARGET" = web ] && [ -d web ]; then cd web; fi
+          "$compiler" build --target "$TARGET"
+      - name: Screen
+        if: matrix.target.runner == 'ubuntu-24.04-arm' || matrix.target.name == 'x64-linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libgles2 libgl1-mesa-dri libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxtst6 libvulkan1 mesa-vulkan-drivers
+      - name: Run the test
+        if: ${{ !endsWith(matrix.target.name, '-android') }}
+        run: |
+          program="$PWD/tried/$PACKAGE/tests/build/$TARGET/O0/${PACKAGE}Test"
+          case $TARGET in
+            web)
+              if [ -d "tried/$PACKAGE/tests/web" ]; then
+                python3 "tried/$PACKAGE/tests/web/run.py" google-chrome
+              else
+                node "$program.js"
+              fi ;;
+            *-linux) xvfb-run -a "$program" ;;
+            *) "$program" ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packed-${{ matrix.package }}-${{ matrix.target.name }}
+          path: packed/${{ matrix.package }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  release:
+    name: Release ${{ matrix.package }}
+    needs: [find, build]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.find.outputs.packages != '' && needs.find.outputs.packages != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.find.outputs.packages) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packed-${{ matrix.package }}-*
+          path: packed
+      - name: Put all targets together
+        run: |
+          mkdir whole release
+          # Each target has the headers that it needs, and one line about its library.
+          for target in packed/*/; do cp -r "$target". whole/; done
+          cat packed/*/prebuilt.txt | sort -u > whole/prebuilt.txt
+          cat whole/prebuilt.txt
+          count=$(grep -c '^library ' whole/prebuilt.txt)
+          if [ "$count" != 11 ]; then echo "::error::there are libraries for $count targets, and not for 11"; exit 1; fi
+          tar -czf release/package.tar.gz -C whole --exclude=./prebuilt .
+          for target in whole/prebuilt/*/; do
+            name=$(basename "$target")
+            tar -czf "release/$name.tar.gz" -C whole "prebuilt/$name"
+          done
+          ls -l release
+      - name: Release
+        run: |
+          number=$(git rev-parse "HEAD:$PACKAGE")
+          version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' "$PACKAGE/project.tempra" | head -1)
+          gh release create "prebuilt-$PACKAGE-${number:0:12}" release/* --target "$GITHUB_SHA" --latest=false \
+            --title "$PACKAGE $version, compiled" \
+            --notes "\`tempra add $PACKAGE\` gets the files of this release: \`package.tar.gz\` has the headers, and each of the others the library for one system. They are made from [this folder](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/$PACKAGE)."

@@ -1,6 +1,6 @@
 # Packages for Tempra
 
-Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCone/Tempra). Tempra compiles their source code together with the program, for every system, without CMake or any other tool. Nothing has to be installed.
+Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCone/Tempra). They are compiled already, for Linux, Windows, macOS and Android on x64 and ARM64, and for the web. Tempra can also compile their source code together with the program, without CMake or any other tool. Nothing has to be installed.
 
 | Package | Version | What it is | License |
 |---|---|---|---|
@@ -19,7 +19,9 @@ In the folder of the project:
 tempra add sdl
 ```
 
-This copies the package into `libraries/sdl` and lists it in `project.tempra`, with a hash that makes sure that it stays exactly as it was copied. Only its own folder is downloaded. `tempra update` fetches a newer one, `tempra remove sdl` takes it away, and `tempra add --list` shows what there is. The editor does the same in *File > Packages…*.
+This copies the headers and the library for this computer into `libraries/sdl` and lists the package in `project.tempra`, with a hash that makes sure that it stays exactly as it was copied. `tempra update --missing --target arm64-linux` gets the library for one more system. `tempra update` fetches a newer one, `tempra remove sdl` takes it away, and `tempra add --list` shows what there is. The editor does the same in *File > Packages…*.
+
+`tempra add sdl --sources` gets the source files, and Tempra compiles them with the program. `tempra update sdl --sources` changes a project to them later, and `--prebuilt` changes back.
 
 From then on the headers can be imported, and code completion knows everything in them:
 
@@ -40,11 +42,13 @@ void main()
 ```
 
 Packages can have parts that a program does not need. Their README says how to turn them off, as it does
-for [SDL](sdl/README.md#turning-parts-off).
+for [SDL](sdl/README.md#turning-parts-off). That needs the source files.
 
 ## Adding one
 
 - Each package is a folder with a `project.tempra`, the license of the library, and a `README.md` that says where the files are from, which version they are, and what was left out.
 - The files of the library stay as they are. Settings go into files of the package.
 - `tests` is a program that uses the library. It runs on Linux, Windows and macOS, on x64 and ARM64, after every change.
+- After every change on the main branch, [a workflow](.github/workflows/libraries.yml) compiles the packages that are new, runs their tests with the libraries, and makes a release for each. Until that is done, `tempra add` gets the source files. Macros that change a package have to begin with `SDL_NO_` or `SDL_USE_`, or stand in that workflow.
+- `includeFolders` of the project are for programs, and those of its parts for the files of the library. Only the first ones go with the compiled libraries.
 - A package that needs another one here lists it by its folder: `packages = [Package { name = "sdl", path = "../sdl" }]`. `tempra add` then copies both.

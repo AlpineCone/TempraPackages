@@ -25,7 +25,8 @@ unsafe import c "SDL3_mixer/SDL_mixer.h" as mixing;
 | MIDI | `src/timidity` | Artistic License or LGPL | `SDL_NO_TIMIDITY` |
 | Consoles: NSF, SPC, GBS, VGM and more | `external/libgme` | **LGPL** | off, until `SDL_USE_GME` |
 
-The names go into `definitions` of the project that uses the package.
+The names go into `definitions` of the project that uses the package. That needs the source files, which
+`tempra update sdlMixer --sources` gets. The compiled library has everything but the music of old consoles.
 
 - **`SDL_USE_GME`** turns on the music of old consoles. The license of that library, the LGPL, asks more of a
   program than the others: people who get the program must be able to exchange the library in it. Read

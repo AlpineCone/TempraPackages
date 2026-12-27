@@ -30,7 +30,8 @@ writes all of them.
 It is the same on Linux, Windows, macOS, Android and in browsers.
 
 A program that needs less gets smaller this way. The names go into `definitions` of the project that uses the
-package. **AVIF and JPEG XL are by far the largest**, so turn them off if you do not need them. Without libpng,
+package. That needs the source files, which `tempra update sdlImage --sources` gets, because the compiled library
+has everything. **AVIF and JPEG XL are by far the largest**, so turn them off if you do not need them. Without libpng,
 there are still pictures in PNG, but not moving ones.
 
 Pictures in AVIF take longer to read and write than with other builds. The fast parts of dav1d and aom are written

@@ -74,6 +74,10 @@ int32 main()
         "test.xm",
     ])
     {
+        if (name == "test.nsf" && sounds.hasConsoles == 0)
+        {
+            continue;
+        }
         val wave = listen(mixer, name);
         if (wave == null)
         {
