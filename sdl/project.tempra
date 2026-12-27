@@ -7,16 +7,23 @@ Project project = Project
 {
     name = "sdl",
     version = "3.4.22",
-    files = findFiles(),
     libraries = findLibraries(),
     frameworks = [
         "AudioToolbox", "AVFoundation", "Carbon", "Cocoa", "CoreAudio", "CoreHaptics", "CoreMedia", "CoreVideo",
         "ForceFeedback", "GameController", "IOKit", "Metal", "QuartzCore", "UniformTypeIdentifiers",
     ],
-    includeFolders = findIncludeFolders(target.system),
-    // The first is the guard of 'src/dynapi/SDL_dynapi.h', which lets people exchange the SDL
-    // inside a finished program. That would keep all of SDL in every program.
-    definitions = ["SDL_dynapi_h_", "NDEBUG"],
+    includeFolders = ["include"],
+    parts = [
+        Part
+        {
+            files = findFiles(),
+            includeFolders = findIncludeFolders(target.system),
+            // The first is the guard of 'src/dynapi/SDL_dynapi.h', which lets people exchange the SDL
+            // inside a finished program. That would keep all of SDL in every program.
+            definitions = ["SDL_dynapi_h_"],
+        },
+    ],
+    definitions = ["NDEBUG"],
     loadsLibraries = true,
 };
 
