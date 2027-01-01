@@ -1,6 +1,6 @@
 # Packages for Tempra
 
-Libraries by other people, ready to use in [Tempra](https://github.com/AlpineCone/Tempra). They are compiled already, for Linux, Windows, macOS and Android on x64 and ARM64, and for the web. Tempra can also compile their source code together with the program, without CMake or any other tool. Nothing has to be installed.
+Third party libraries from C or C++, ready to use in [Tempra](https://github.com/AlpineCone/Tempra). They are compiled already, for Linux, Windows, macOS and Android on x64 and ARM64, and for the web. Tempra can also compile their source code together with the program, without CMake or any other tool. Nothing has to be installed.
 
 | Package | Version | What it is | License |
 |---|---|---|---|
