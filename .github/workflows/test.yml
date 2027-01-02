@@ -18,6 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         library:
+          - { name: box2d, programs: box2dTest doublePrecision/box2dDoublePrecision }
+          - { name: box3d, programs: box3dTest doublePrecision/box3dDoublePrecision }
+          - { name: jolt, programs: joltTest cpp/joltCpp doublePrecision/joltDoublePrecision }
           - { name: sdl, programs: sdlTest small/sdlSmall noVideo/sdlNoVideo }
           - { name: sdlImage, programs: sdlImageTest }
           - { name: sdlMixer, programs: sdlMixerTest }
@@ -93,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        library: [sdl, sdlImage, sdlMixer, sdlNet, sdlShadercross, sdlTtf]
+        library: [box2d, box3d, jolt, sdl, sdlImage, sdlMixer, sdlNet, sdlShadercross, sdlTtf]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

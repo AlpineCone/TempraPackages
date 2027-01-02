@@ -1,0 +1,220 @@
+// Lets a wall of boxes get hit by a ball, with the functions of joltc.
+import std.atomics;
+import std.console;
+unsafe import c "joltc.h" as jolt;
+
+float32 timeStep = 1.0 / 60.0;
+int32 height = 6;
+
+/// What may touch what: everything that moves touches all, and the ground only that.
+uint32 ground = 0;
+uint32 moving = 1;
+
+atomics.Atomic<int32> touches = atomics.Atomic<int32>(0);
+atomics.Atomic<int32> lines = atomics.Atomic<int32>(0);
+
+/// Jolt calls this from its threads.
+extern "C" void onContact(?raw *var void _, ?raw *jolt.JPH_Body _, ?raw *jolt.JPH_Body _, ?raw *jolt.JPH_ContactManifold _,
+    ?raw *var jolt.JPH_ContactSettings _)
+{
+    touches.add(1);
+}
+
+extern "C" void onLine(?raw *var void _, ?raw *jolt.JPH_Vec3 _, ?raw *jolt.JPH_Vec3 _, uint32 _)
+{
+    lines.add(1);
+}
+
+// joltc keeps the addresses of these two.
+jolt.JPH_ContactListener_Procs contactFunctions = jolt.JPH_ContactListener_Procs
+{
+    OnContactValidate = null,
+    OnContactAdded = onContact,
+    OnContactPersisted = null,
+    OnContactRemoved = null,
+};
+jolt.JPH_DebugRenderer_Procs drawFunctions = jolt.JPH_DebugRenderer_Procs { DrawLine = onLine, DrawTriangle = null, DrawText3D = null };
+
+bool fails(str what)
+{
+    console.printLine("problem: {what}");
+    return false;
+}
+
+jolt.JPH_Vec3 point(float32 x, float32 y, float32 z)
+{
+    return jolt.JPH_Vec3 { x = x, y = y, z = z };
+}
+
+/// Takes the shape over.
+uint32 addBody(?raw *var jolt.JPH_BodyInterface bodies, ?raw *var jolt.JPH_Shape shape, jolt.JPH_Vec3 position, bool isMoving)
+{
+    val settings = jolt.JPH_BodyCreationSettings_Create3(shape, &position, null,
+        if (isMoving) jolt.JPH_MotionType_Dynamic else jolt.JPH_MotionType_Static, if (isMoving) moving else ground);
+    defer jolt.JPH_BodyCreationSettings_Destroy(settings);
+    defer jolt.JPH_Shape_Destroy(shape);
+    return jolt.JPH_BodyInterface_CreateAndAddBody(bodies, settings,
+        if (isMoving) jolt.JPH_Activation_Activate else jolt.JPH_Activation_DontActivate);
+}
+
+uint32 addBox(?raw *var jolt.JPH_BodyInterface bodies, jolt.JPH_Vec3 halfSize, jolt.JPH_Vec3 position, bool isMoving)
+{
+    val shape = jolt.JPH_BoxShape_Create(&halfSize, 0.05);
+    return addBody(bodies, unsafe bitCast<?raw *var jolt.JPH_Shape>(shape), position, isMoving);
+}
+
+jolt.JPH_Vec3 positionOf(?raw *var jolt.JPH_BodyInterface bodies, uint32 body)
+{
+    var place = point(0.0, 0.0, 0.0);
+    jolt.JPH_BodyInterface_GetPosition(bodies, body, &var place);
+    return place;
+}
+
+void step(?raw *var jolt.JPH_PhysicsSystem world, int32 count, ?raw *var jolt.JPH_TempAllocator memory, ?raw *var jolt.JPH_JobSystem jobs)
+{
+    for (_ in 0..count)
+    {
+        _ = jolt.JPH_PhysicsSystem_Update(world, timeStep, 1, memory, jobs);
+    }
+}
+
+/// Where the boxes of a wall are after a ball has hit it, or nothing if something went wrong.
+?List<float32> crash(int32 threads)
+{
+    val memory = jolt.JPH_TempAllocator_CreateDefault();
+    defer jolt.JPH_TempAllocator_Destroy(memory);
+    val threadSettings = jolt.JobSystemThreadPoolConfig { maxJobs = 2048, maxBarriers = 8, numThreads = threads };
+    val jobs = jolt.JPH_JobSystemThreadPool_Create(&threadSettings);
+    defer jolt.JPH_JobSystem_Destroy(jobs);
+
+    val pairs = jolt.JPH_ObjectLayerPairFilterTable_Create(2);
+    defer jolt.JPH_ObjectLayerPairFilter_Destroy(pairs);
+    jolt.JPH_ObjectLayerPairFilterTable_EnableCollision(pairs, ground, moving);
+    jolt.JPH_ObjectLayerPairFilterTable_EnableCollision(pairs, moving, moving);
+    val layers = jolt.JPH_BroadPhaseLayerInterfaceTable_Create(2, 2);
+    defer jolt.JPH_BroadPhaseLayerInterface_Destroy(layers);
+    jolt.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(layers, ground, 0);
+    jolt.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(layers, moving, 1);
+    val layerPairs = jolt.JPH_ObjectVsBroadPhaseLayerFilterTable_Create(layers, 2, pairs, 2);
+    defer jolt.JPH_ObjectVsBroadPhaseLayerFilter_Destroy(layerPairs);
+    val settings = jolt.JPH_PhysicsSystemSettings
+    {
+        maxBodies = 1024,
+        numBodyMutexes = 0,
+        maxBodyPairs = 1024,
+        maxContactConstraints = 1024,
+        _padding = 0,
+        broadPhaseLayerInterface = layers,
+        objectLayerPairFilter = pairs,
+        objectVsBroadPhaseLayerFilter = layerPairs,
+    };
+    val world = jolt.JPH_PhysicsSystem_Create(&settings);
+    defer jolt.JPH_PhysicsSystem_Destroy(world);
+    val listener = jolt.JPH_ContactListener_Create(null);
+    defer jolt.JPH_ContactListener_Destroy(listener);
+    jolt.JPH_PhysicsSystem_SetContactListener(world, listener);
+
+    val bodies = jolt.JPH_PhysicsSystem_GetBodyInterface(world);
+    _ = addBox(bodies, point(50.0, 1.0, 50.0), point(0.0, -1.0, 0.0), false);
+    var boxes = List<uint32>();
+    for (row in 0..height)
+    {
+        for (i in 0..height)
+        {
+            boxes.add(addBox(bodies, point(0.5, 0.5, 0.5), point(0.0, 0.5 + cast<float32>(row), cast<float32>(i) * 1.1), true));
+        }
+    }
+    touches.store(0);
+    step(world, 30, memory, jobs);
+    if (touches.load() < height * height)
+    {
+        _ = fails("only {touches.load()} contacts");
+        return null;
+    }
+    for (i, box in boxes)
+    {
+        val place = positionOf(bodies, box);
+        val wanted = 0.5 + cast<float32>(i / 6);
+        if (place.y < wanted - 0.1 || place.y > wanted + 0.1)
+        {
+            _ = fails("box {i} is at a height of {place.y}");
+            return null;
+        }
+    }
+
+    val from = point(-10.0, 3.0, 2.0);
+    val way = point(20.0, 0.0, 0.0);
+    var hit = jolt.JPH_RayCastResult { bodyID = 0, fraction = 0.0, subShapeID2 = 0 };
+    val query = jolt.JPH_PhysicsSystem_GetNarrowPhaseQuery(world);
+    if (!jolt.JPH_NarrowPhaseQuery_CastRay(query, &from, &way, &var hit, null, null, null) || hit.fraction < 0.45 || hit.fraction > 0.5)
+    {
+        _ = fails("the ray");
+        return null;
+    }
+
+    val renderer = jolt.JPH_DebugRenderer_Create(null);
+    defer jolt.JPH_DebugRenderer_Destroy(renderer);
+    var drawing = unsafe uninitialized<jolt.JPH_DrawSettings>();
+    jolt.JPH_DrawSettings_InitDefault(&var drawing);
+    drawing.drawShapeWireframe = true;
+    lines.store(0);
+    jolt.JPH_PhysicsSystem_DrawBodies(world, &drawing, renderer, null);
+    if (lines.load() == 0)
+    {
+        _ = fails("drawing the bodies");
+        return null;
+    }
+
+    val ball = jolt.JPH_SphereShape_Create(0.8);
+    val bullet = addBody(bodies, unsafe bitCast<?raw *var jolt.JPH_Shape>(ball), point(-8.0, 3.0, 2.5), true);
+    val velocity = point(30.0, 0.0, 0.0);
+    jolt.JPH_BodyInterface_SetLinearVelocity(bodies, bullet, &velocity);
+    step(world, 120, memory, jobs);
+    var places = List<float32>();
+    var fallen = 0;
+    for (box in boxes)
+    {
+        val place = positionOf(bodies, box);
+        places.add(place.x);
+        places.add(place.y);
+        places.add(place.z);
+        if (place.x > 1.0)
+        {
+            fallen += 1;
+        }
+    }
+    if (fallen == 0)
+    {
+        _ = fails("the ball did not hit the wall");
+        return null;
+    }
+    return places;
+}
+
+int32 main()
+{
+    jolt.JPH_RegisterDefaultAllocator();
+    jolt.JPH_CreateFactory();
+    defer jolt.JPH_DestroyFactory();
+    jolt.JPH_RegisterTypes();
+    defer jolt.JPH_UnregisterTypes();
+    jolt.JPH_ContactListener_SetProcs(&contactFunctions);
+    jolt.JPH_DebugRenderer_SetProcs(&drawFunctions);
+
+    // The results do not depend on the number of threads, down to the last bit. Without other threads, this one does it all.
+    val alone = crash(0) ?? return 1;
+    if (target.system != .Web)
+    {
+        val together = crash(3) ?? return 1;
+        for (i, value in alone)
+        {
+            if (value != together[i])
+            {
+                _ = fails("threads change {value} to {together[i]}");
+                return 1;
+            }
+        }
+    }
+    console.printLine("everything works");
+    return 0;
+}

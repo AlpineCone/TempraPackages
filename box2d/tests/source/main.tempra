@@ -1,0 +1,174 @@
+// Lets boxes fall onto the ground, swings a pendulum, and looks for them with a ray.
+import std.console;
+unsafe import c "box2d/box2d.h" as box2d;
+
+float32 timeStep = 1.0 / 60.0;
+int32 height = 10;
+
+bool fails(str what)
+{
+    console.printLine("problem: {what}");
+    return false;
+}
+
+bool isNear(float32 value, float32 wanted)
+{
+    return value > wanted - 0.05 && value < wanted + 0.05;
+}
+
+box2d.b2WorldId makeWorld(int32 workers)
+{
+    var settings = box2d.b2DefaultWorldDef();
+    settings.gravity = box2d.b2Vec2 { x = 0.0, y = -10.0 };
+    settings.workerCount = workers;
+    val world = box2d.b2CreateWorld(&settings);
+    var place = box2d.b2DefaultBodyDef();
+    place.position = box2d.b2Vec2 { x = 0.0, y = -1.0 };
+    val ground = box2d.b2CreateBody(world, &place);
+    val shape = box2d.b2DefaultShapeDef();
+    val box = box2d.b2MakeBox(50.0, 1.0);
+    _ = box2d.b2CreatePolygonShape(ground, &shape, &box);
+    return world;
+}
+
+/// A box of 1 x 1 that can move.
+box2d.b2BodyId addBox(box2d.b2WorldId world, float32 x, float32 y)
+{
+    var place = box2d.b2DefaultBodyDef();
+    place.type = box2d.b2_dynamicBody;
+    place.position = box2d.b2Vec2 { x = x, y = y };
+    val body = box2d.b2CreateBody(world, &place);
+    var shape = box2d.b2DefaultShapeDef();
+    shape.density = 1.0;
+    shape.enableContactEvents = true;
+    val box = box2d.b2MakeBox(0.5, 0.5);
+    _ = box2d.b2CreatePolygonShape(body, &shape, &box);
+    return body;
+}
+
+bool stacksBoxes()
+{
+    val world = makeWorld(1);
+    defer box2d.b2DestroyWorld(world);
+    var bodies = List<box2d.b2BodyId>();
+    for (i in 0..height)
+    {
+        bodies.add(addBox(world, 0.0, 0.6 + cast<float32>(i) * 1.1));
+    }
+    var touches = 0;
+    for (_ in 0..300)
+    {
+        box2d.b2World_Step(world, timeStep, 4);
+        touches += box2d.b2World_GetContactEvents(world).beginCount;
+    }
+    if (touches < height)
+    {
+        return fails("only {touches} contacts");
+    }
+    for (i, body in bodies)
+    {
+        val position = box2d.b2Body_GetPosition(body);
+        if (!isNear(position.x, 0.0) || !isNear(position.y, 0.5 + cast<float32>(i)))
+        {
+            return fails("box {i} is at {position.x}, {position.y}");
+        }
+    }
+    val from = box2d.b2Vec2 { x = 0.0, y = 20.0 };
+    val way = box2d.b2Vec2 { x = 0.0, y = -40.0 };
+    val hit = box2d.b2World_CastRayClosest(world, from, way, box2d.b2DefaultQueryFilter());
+    if (!hit.hit || !isNear(hit.point.y, cast<float32>(height)))
+    {
+        return fails("the ray");
+    }
+    return true;
+}
+
+bool swings()
+{
+    val world = makeWorld(1);
+    defer box2d.b2DestroyWorld(world);
+    var place = box2d.b2DefaultBodyDef();
+    val anchor = box2d.b2CreateBody(world, &place);
+    val weight = addBox(world, 3.0, 10.0);
+    var joint = box2d.b2DefaultRevoluteJointDef();
+    joint.base.bodyIdA = anchor;
+    joint.base.bodyIdB = weight;
+    joint.base.localFrameA.p = box2d.b2Vec2 { x = 0.0, y = 10.0 };
+    joint.base.localFrameB.p = box2d.b2Vec2 { x = -3.0, y = 0.0 };
+    _ = box2d.b2CreateRevoluteJoint(world, &joint);
+    var float32 lowest = 10.0;
+    for (_ in 0..120)
+    {
+        box2d.b2World_Step(world, timeStep, 4);
+        val position = box2d.b2Body_GetPosition(weight);
+        val x = position.x;
+        val y = position.y - 10.0;
+        if (!isNear(x * x + y * y, 9.0))
+        {
+            return fails("the weight left its circle, and is at {position.x}, {position.y}");
+        }
+        lowest = min(lowest, position.y);
+    }
+    return isNear(lowest, 7.0) || fails("the weight only came down to {lowest}");
+}
+
+/// Where a pyramid of boxes ends up after one of them has hit it.
+List<float32> crash(int32 workers)
+{
+    val world = makeWorld(workers);
+    defer box2d.b2DestroyWorld(world);
+    var bodies = List<box2d.b2BodyId>();
+    for (row in 0..height)
+    {
+        for (i in row..height)
+        {
+            val x = (cast<float32>(i) - cast<float32>(row) * 0.5) * 1.05;
+            bodies.add(addBox(world, x, 0.5 + cast<float32>(row)));
+        }
+    }
+    val bullet = addBox(world, -10.0, 3.0);
+    box2d.b2Body_SetLinearVelocity(bullet, box2d.b2Vec2 { x = 40.0, y = 0.0 });
+    for (_ in 0..120)
+    {
+        box2d.b2World_Step(world, timeStep, 4);
+    }
+    var places = List<float32>();
+    for (body in bodies)
+    {
+        val position = box2d.b2Body_GetPosition(body);
+        places.add(position.x);
+        places.add(position.y);
+    }
+    return places;
+}
+
+/// The results do not depend on the number of threads, down to the last bit.
+bool worksWithThreads()
+{
+    val alone = crash(1);
+    val together = crash(4);
+    for (i, value in alone)
+    {
+        if (value != together[i])
+        {
+            return fails("threads change {value} to {together[i]}");
+        }
+    }
+    return true;
+}
+
+int32 main()
+{
+    val version = box2d.b2GetVersion();
+    console.printLine("Box2D {version.major}.{version.minor}.{version.revision}");
+    if (!stacksBoxes() || !swings())
+    {
+        return 1;
+    }
+    if (target.system != .Web && !worksWithThreads())
+    {
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

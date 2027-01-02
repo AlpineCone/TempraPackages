@@ -98,7 +98,17 @@ jobs:
           chmod +x compiler/*
           compiler="$PWD/compiler/tempra"
           # Programs that define one of these macros need the source files.
-          (cd "$PACKAGE" && "$compiler" pack --target "$TARGET" -o "../packed/$PACKAGE" --setting 'SDL_NO_*' --setting 'SDL_USE_*')
+          case $PACKAGE in
+            box2d) macros=('BOX2D_*' 'B2_*') ;;
+            box3d) macros=('BOX3D_*' 'B3_*') ;;
+            # Not JPH_DEBUG_RENDERER and JPH_OBJECT_LAYER_BITS, which the package sets itself.
+            jolt) macros=('JPH_DOUBLE_PRECISION' 'JPH_CROSS_PLATFORM_DETERMINISTIC' 'JPH_ENABLE_ASSERTS' 'JPH_DEBUG' 'JPH_OBJECT_STREAM'
+              'JPH_PROFILE_ENABLED' 'JPH_EXTERNAL_PROFILE' 'JPH_FLOATING_POINT_*' 'JPH_DISABLE_*' 'JPH_TRACK_*' 'JPH_USE_*') ;;
+            *) macros=('SDL_NO_*' 'SDL_USE_*') ;;
+          esac
+          settings=()
+          for macro in "${macros[@]}"; do settings+=(--setting "$macro"); done
+          (cd "$PACKAGE" && "$compiler" pack --target "$TARGET" -o "../packed/$PACKAGE" "${settings[@]}")
           ls -l "packed/$PACKAGE/prebuilt/${{ matrix.target.name }}"
       - name: Build the test with the library
         run: |

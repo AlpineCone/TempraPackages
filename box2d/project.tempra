@@ -1,0 +1,22 @@
+// Box2D, physics for games in two dimensions: https://box2d.org
+//
+// It calculates with SSE2, NEON or the vectors of WebAssembly. On x64, it looks for AVX2 when it starts and then uses that.
+
+Project project = Project
+{
+    name = "box2d",
+    version = "3.2.0",
+    includeFolders = ["include"],
+    libraries = if (target.system == .Linux) ["m"] else [],
+    parts = [
+        Part
+        {
+            files = ["src/*.c"],
+            // The instructions of SSE2 from Emscripten, which become those of WebAssembly.
+            includeFolders = if (target.system == .Web) ["web"] else [],
+            definitions = if (target.system == .Web) ["NDEBUG", "__SSE__", "__SSE2__"] else ["NDEBUG"],
+            // Results are the same on all processors only if none of them multiplies and adds in one step.
+            options = ["-std=gnu17", "-ffp-contract=off"],
+        },
+    ],
+};

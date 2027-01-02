@@ -1,0 +1,22 @@
+// Box3D, physics for games in three dimensions: https://github.com/erincatto/box3d
+//
+// It calculates with SSE2, NEON or the vectors of WebAssembly.
+
+Project project = Project
+{
+    name = "box3d",
+    version = "0.1.0",
+    includeFolders = ["include"],
+    libraries = if (target.system == .Linux) ["m"] else [],
+    parts = [
+        Part
+        {
+            files = ["src/*.c"],
+            // 'web' has the instructions of SSE2 from Emscripten, which become those of WebAssembly.
+            includeFolders = if (target.system == .Web) ["web"] else if (target.system == .Windows) ["windows"] else [],
+            definitions = if (target.system == .Web) ["NDEBUG", "__SSE__", "__SSE2__"] else ["NDEBUG"],
+            // Results are the same on all processors only if none of them multiplies and adds in one step.
+            options = ["-std=gnu17", "-ffp-contract=off"],
+        },
+    ],
+};

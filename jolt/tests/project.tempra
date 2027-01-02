@@ -1,0 +1,6 @@
+Project project = Project
+{
+    name = "joltTest",
+    outputs = [Output { name = "joltTest" }],
+    packages = [Package { name = "jolt", path = ".." }],
+};

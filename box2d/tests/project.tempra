@@ -1,0 +1,6 @@
+Project project = Project
+{
+    name = "box2dTest",
+    outputs = [Output { name = "box2dTest" }],
+    packages = [Package { name = "box2d", path = ".." }],
+};

@@ -1,0 +1,23 @@
+// Jolt Physics, for games in three dimensions: https://github.com/jrouwe/JoltPhysics
+//
+// It is written in C++. joltc, which comes with it, has the same as functions of C: https://github.com/amerkoleci/joltc
+
+Project project = Project
+{
+    name = "jolt",
+    version = "5.7.0",
+    // 'web/include' has the instructions of SSE for WebAssembly.
+    includeFolders = if (target.system == .Web) ["joltc/include", "JoltPhysics", "web/include"] else ["joltc/include", "JoltPhysics"],
+    libraries = if (target.system == .Linux) ["m"] else [],
+    parts = [
+        Part
+        {
+            files = ["JoltPhysics/Jolt/**/*.cpp", "joltc/src/*.cpp"],
+            definitions = ["NDEBUG"],
+            // Results can be the same on all processors only if none of them multiplies and adds in one step by itself.
+            options = ["-std=c++17", "-fno-exceptions", "-ffp-contract=off"],
+        },
+    ],
+    // joltc needs both, and programs that use the headers of C++ have to agree with them.
+    definitions = ["JPH_OBJECT_LAYER_BITS=32", "JPH_DEBUG_RENDERER"],
+};
