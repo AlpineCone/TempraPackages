@@ -1,0 +1,175 @@
+// Lets boxes fall onto the ground, swings a pendulum, and looks for them with a ray.
+import std.console;
+unsafe import c "box3d/box3d.h" as box3d;
+
+float32 timeStep = 1.0 / 60.0;
+int32 height = 10;
+
+bool fails(str what)
+{
+    console.printLine("problem: {what}");
+    return false;
+}
+
+bool isNear(float32 value, float32 wanted)
+{
+    return value > wanted - 0.05 && value < wanted + 0.05;
+}
+
+box3d.b3WorldId makeWorld(uint32 workers)
+{
+    var settings = box3d.b3DefaultWorldDef();
+    settings.gravity = box3d.b3Vec3 { x = 0.0, y = -10.0, z = 0.0 };
+    settings.workerCount = workers;
+    val world = box3d.b3CreateWorld(&settings);
+    var place = box3d.b3DefaultBodyDef();
+    place.position = box3d.b3Vec3 { x = 0.0, y = -1.0, z = 0.0 };
+    val ground = box3d.b3CreateBody(world, &place);
+    val shape = box3d.b3DefaultShapeDef();
+    val box = box3d.b3MakeBoxHull(50.0, 1.0, 50.0);
+    _ = box3d.b3CreateHullShape(ground, &shape, &box.base);
+    return world;
+}
+
+/// A box of 1 x 1 x 1 that can move.
+box3d.b3BodyId addBox(box3d.b3WorldId world, float32 x, float32 y)
+{
+    var place = box3d.b3DefaultBodyDef();
+    place.type = box3d.b3_dynamicBody;
+    place.position = box3d.b3Vec3 { x = x, y = y, z = 0.0 };
+    val body = box3d.b3CreateBody(world, &place);
+    var shape = box3d.b3DefaultShapeDef();
+    shape.density = 1.0;
+    shape.enableContactEvents = true;
+    val box = box3d.b3MakeBoxHull(0.5, 0.5, 0.5);
+    _ = box3d.b3CreateHullShape(body, &shape, &box.base);
+    return body;
+}
+
+bool stacksBoxes()
+{
+    val world = makeWorld(1);
+    defer box3d.b3DestroyWorld(world);
+    var bodies = List<box3d.b3BodyId>();
+    for (i in 0..height)
+    {
+        bodies.add(addBox(world, 0.0, 0.6 + cast<float32>(i) * 1.1));
+    }
+    var touches = 0;
+    for (_ in 0..300)
+    {
+        box3d.b3World_Step(world, timeStep, 4);
+        touches += box3d.b3World_GetContactEvents(world).beginCount;
+    }
+    if (touches < height)
+    {
+        return fails("only {touches} contacts");
+    }
+    for (i, body in bodies)
+    {
+        val position = box3d.b3Body_GetPosition(body);
+        if (!isNear(position.x, 0.0) || !isNear(position.y, 0.5 + cast<float32>(i)))
+        {
+            return fails("box {i} is at {position.x}, {position.y}");
+        }
+    }
+    val from = box3d.b3Vec3 { x = 0.0, y = 20.0, z = 0.0 };
+    val way = box3d.b3Vec3 { x = 0.0, y = -40.0, z = 0.0 };
+    val hit = box3d.b3World_CastRayClosest(world, from, way, box3d.b3DefaultQueryFilter());
+    if (!hit.hit || !isNear(hit.point.y, cast<float32>(height)))
+    {
+        return fails("the ray");
+    }
+    return true;
+}
+
+bool swings()
+{
+    val world = makeWorld(1);
+    defer box3d.b3DestroyWorld(world);
+    var place = box3d.b3DefaultBodyDef();
+    val anchor = box3d.b3CreateBody(world, &place);
+    val weight = addBox(world, 3.0, 10.0);
+    var joint = box3d.b3DefaultSphericalJointDef();
+    joint.base.bodyIdA = anchor;
+    joint.base.bodyIdB = weight;
+    joint.base.localFrameA.p = box3d.b3Vec3 { x = 0.0, y = 10.0, z = 0.0 };
+    joint.base.localFrameB.p = box3d.b3Vec3 { x = -3.0, y = 0.0, z = 0.0 };
+    _ = box3d.b3CreateSphericalJoint(world, &joint);
+    var float32 lowest = 10.0;
+    for (_ in 0..120)
+    {
+        box3d.b3World_Step(world, timeStep, 4);
+        val position = box3d.b3Body_GetPosition(weight);
+        val x = position.x;
+        val y = position.y - 10.0;
+        if (!isNear(x * x + y * y, 9.0))
+        {
+            return fails("the weight left its sphere, and is at {position.x}, {position.y}");
+        }
+        lowest = min(lowest, position.y);
+    }
+    return isNear(lowest, 7.0) || fails("the weight only came down to {lowest}");
+}
+
+/// Where a wall of boxes ends up after one of them has hit it.
+List<float32> crash(uint32 workers)
+{
+    val world = makeWorld(workers);
+    defer box3d.b3DestroyWorld(world);
+    var bodies = List<box3d.b3BodyId>();
+    for (row in 0..height)
+    {
+        for (i in row..height)
+        {
+            val x = (cast<float32>(i) - cast<float32>(row) * 0.5) * 1.05;
+            bodies.add(addBox(world, x, 0.5 + cast<float32>(row)));
+        }
+    }
+    val bullet = addBox(world, -10.0, 3.0);
+    box3d.b3Body_SetLinearVelocity(bullet, box3d.b3Vec3 { x = 40.0, y = 0.0, z = 0.0 });
+    for (_ in 0..120)
+    {
+        box3d.b3World_Step(world, timeStep, 4);
+    }
+    var places = List<float32>();
+    for (body in bodies)
+    {
+        val position = box3d.b3Body_GetPosition(body);
+        places.add(position.x);
+        places.add(position.y);
+        places.add(position.z);
+    }
+    return places;
+}
+
+/// The results do not depend on the number of threads, down to the last bit.
+bool worksWithThreads()
+{
+    val alone = crash(1);
+    val together = crash(4);
+    for (i, value in alone)
+    {
+        if (value != together[i])
+        {
+            return fails("threads change {value} to {together[i]}");
+        }
+    }
+    return true;
+}
+
+int32 main()
+{
+    val version = box3d.b3GetVersion();
+    console.printLine("Box3D {version.major}.{version.minor}.{version.revision}");
+    if (!stacksBoxes() || !swings())
+    {
+        return 1;
+    }
+    if (target.system != .Web && !worksWithThreads())
+    {
+        return 1;
+    }
+    console.printLine("everything works");
+    return 0;
+}

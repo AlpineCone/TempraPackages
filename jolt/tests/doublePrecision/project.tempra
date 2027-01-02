@@ -1,0 +1,8 @@
+// Places in a large world, with numbers of 64 bits.
+Project project = Project
+{
+    name = "joltDoublePrecision",
+    outputs = [Output { name = "joltDoublePrecision" }],
+    packages = [Package { name = "jolt", path = "../.." }],
+    definitions = ["JPH_DOUBLE_PRECISION"],
+};

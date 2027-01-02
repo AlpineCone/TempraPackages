@@ -1,0 +1,83 @@
+// Lets a ball fall 10,000 km away from the middle of the world. Numbers of 32 bits have steps of a whole meter there.
+import std.console;
+unsafe import c "joltc.h" as jolt;
+
+float64 far = 10000000.0;
+uint32 ground = 0;
+uint32 moving = 1;
+
+int32 failed(str what)
+{
+    console.printLine("problem: {what}");
+    return 1;
+}
+
+bool isNear(float64 value, float64 wanted)
+{
+    return value > wanted - 0.03 && value < wanted + 0.03;
+}
+
+/// Takes the shape over.
+uint32 addBody(?raw *var jolt.JPH_BodyInterface bodies, ?raw *var jolt.JPH_Shape shape, float64 x, float64 y, bool isMoving)
+{
+    val position = jolt.JPH_RVec3 { x = x, y = y, z = -far };
+    val settings = jolt.JPH_BodyCreationSettings_Create3(shape, &position, null,
+        if (isMoving) jolt.JPH_MotionType_Dynamic else jolt.JPH_MotionType_Static, if (isMoving) moving else ground);
+    defer jolt.JPH_BodyCreationSettings_Destroy(settings);
+    defer jolt.JPH_Shape_Destroy(shape);
+    return jolt.JPH_BodyInterface_CreateAndAddBody(bodies, settings, jolt.JPH_Activation_Activate);
+}
+
+int32 main()
+{
+    jolt.JPH_RegisterDefaultAllocator();
+    jolt.JPH_CreateFactory();
+    defer jolt.JPH_DestroyFactory();
+    jolt.JPH_RegisterTypes();
+    defer jolt.JPH_UnregisterTypes();
+    val memory = jolt.JPH_TempAllocator_CreateDefault();
+    defer jolt.JPH_TempAllocator_Destroy(memory);
+    val jobs = jolt.JPH_JobSystemThreadPool_Create(null);
+    defer jolt.JPH_JobSystem_Destroy(jobs);
+
+    val pairs = jolt.JPH_ObjectLayerPairFilterTable_Create(2);
+    defer jolt.JPH_ObjectLayerPairFilter_Destroy(pairs);
+    jolt.JPH_ObjectLayerPairFilterTable_EnableCollision(pairs, ground, moving);
+    val layers = jolt.JPH_BroadPhaseLayerInterfaceTable_Create(2, 2);
+    defer jolt.JPH_BroadPhaseLayerInterface_Destroy(layers);
+    jolt.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(layers, ground, 0);
+    jolt.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(layers, moving, 1);
+    val layerPairs = jolt.JPH_ObjectVsBroadPhaseLayerFilterTable_Create(layers, 2, pairs, 2);
+    defer jolt.JPH_ObjectVsBroadPhaseLayerFilter_Destroy(layerPairs);
+    val settings = jolt.JPH_PhysicsSystemSettings
+    {
+        maxBodies = 64,
+        numBodyMutexes = 0,
+        maxBodyPairs = 64,
+        maxContactConstraints = 64,
+        _padding = 0,
+        broadPhaseLayerInterface = layers,
+        objectLayerPairFilter = pairs,
+        objectVsBroadPhaseLayerFilter = layerPairs,
+    };
+    val world = jolt.JPH_PhysicsSystem_Create(&settings);
+    defer jolt.JPH_PhysicsSystem_Destroy(world);
+    val bodies = jolt.JPH_PhysicsSystem_GetBodyInterface(world);
+    val halfSize = jolt.JPH_Vec3 { x = 10.0, y = 1.0, z = 10.0 };
+    val floor = jolt.JPH_BoxShape_Create(&halfSize, 0.05);
+    _ = addBody(bodies, unsafe bitCast<?raw *var jolt.JPH_Shape>(floor), far, -1.0, false);
+    val round = jolt.JPH_SphereShape_Create(0.5);
+    val ball = addBody(bodies, unsafe bitCast<?raw *var jolt.JPH_Shape>(round), far + 0.25, 2.0, true);
+    for (_ in 0..180)
+    {
+        _ = jolt.JPH_PhysicsSystem_Update(world, 1.0 / 60.0, 1, memory, jobs);
+    }
+    var position = jolt.JPH_RVec3 { x = 0.0, y = 0.0, z = 0.0 };
+    jolt.JPH_BodyInterface_GetPosition(bodies, ball, &var position);
+    if (!isNear(position.x, far + 0.25) || !isNear(position.y, 0.5) || !isNear(position.z, -far))
+    {
+        return failed("the ball is at {position.x}, {position.y}, {position.z}");
+    }
+    console.printLine("everything works");
+    return 0;
+}

@@ -1,0 +1,7 @@
+// Uses the headers of Jolt itself, in C++.
+Project project = Project
+{
+    name = "joltCpp",
+    outputs = [Output { name = "joltCpp", source = "source/main.cpp" }],
+    packages = [Package { name = "jolt", path = "../.." }],
+};

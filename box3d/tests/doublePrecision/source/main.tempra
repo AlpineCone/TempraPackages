@@ -1,0 +1,58 @@
+// Lets a box fall 10,000 km away from the middle of the world. Numbers of 32 bits have steps of a whole meter there.
+import std.console;
+unsafe import c "box3d/box3d.h" as box3d;
+
+float64 far = 10000000.0;
+
+int32 failed(str what)
+{
+    console.printLine("problem: {what}");
+    return 1;
+}
+
+bool isNear(float64 value, float64 wanted)
+{
+    return value > wanted - 0.02 && value < wanted + 0.02;
+}
+
+box3d.b3BodyId addBox(box3d.b3WorldId world, float64 x, float64 y, float32 halfSize, bool isMoving)
+{
+    var place = box3d.b3DefaultBodyDef();
+    place.type = if (isMoving) box3d.b3_dynamicBody else box3d.b3_staticBody;
+    place.position = box3d.b3Pos { x = x, y = y, z = -far };
+    val body = box3d.b3CreateBody(world, &place);
+    val shape = box3d.b3DefaultShapeDef();
+    val box = box3d.b3MakeBoxHull(halfSize, halfSize, halfSize);
+    _ = box3d.b3CreateHullShape(body, &shape, &box.base);
+    return body;
+}
+
+int32 main()
+{
+    if (!box3d.b3IsDoublePrecision())
+    {
+        return failed("the library was compiled without BOX3D_DOUBLE_PRECISION");
+    }
+    val settings = box3d.b3DefaultWorldDef();
+    val world = box3d.b3CreateWorld(&settings);
+    defer box3d.b3DestroyWorld(world);
+    _ = addBox(world, far, -10.0, 10.0, false);
+    val box = addBox(world, far + 0.25, 2.0, 0.5, true);
+    for (_ in 0..180)
+    {
+        box3d.b3World_Step(world, 1.0 / 60.0, 4);
+    }
+    val position = box3d.b3Body_GetPosition(box);
+    if (!isNear(position.x, far + 0.25) || !isNear(position.y, 0.5) || !isNear(position.z, -far))
+    {
+        return failed("the box is at {position.x}, {position.y}, {position.z}");
+    }
+    val from = box3d.b3Pos { x = far + 0.25, y = 5.0, z = -far };
+    val hit = box3d.b3World_CastRayClosest(world, from, box3d.b3Vec3 { x = 0.0, y = -10.0, z = 0.0 }, box3d.b3DefaultQueryFilter());
+    if (!hit.hit || !isNear(hit.point.x, far + 0.25) || !isNear(hit.point.y, 1.0))
+    {
+        return failed("the ray");
+    }
+    console.printLine("everything works");
+    return 0;
+}

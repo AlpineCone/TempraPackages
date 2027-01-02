@@ -1,0 +1,8 @@
+// Places in a large world, with numbers of 64 bits.
+Project project = Project
+{
+    name = "box3dDoublePrecision",
+    outputs = [Output { name = "box3dDoublePrecision" }],
+    packages = [Package { name = "box3d", path = "../.." }],
+    definitions = ["BOX3D_DOUBLE_PRECISION"],
+};

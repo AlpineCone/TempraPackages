@@ -4,6 +4,9 @@ Third party libraries from C or C++, ready to use in [Tempra](https://github.com
 
 | Package | Version | What it is | License |
 |---|---|---|---|
+| [box2d](box2d) | 3.2.0 | Physics in two dimensions, from [box2d.org](https://box2d.org) | MIT |
+| [box3d](box3d) | 0.1.0 | Physics in three dimensions, from the author of Box2D | MIT |
+| [jolt](jolt) | 5.7.0 | Physics in three dimensions, with characters, vehicles and soft bodies, from [Jolt](https://github.com/jrouwe/JoltPhysics) | MIT |
 | [sdl](sdl) | 3.4.22 | Windows, input, sound and drawing, from [libsdl.org](https://libsdl.org) | zlib |
 | [sdlImage](sdlImage) | 3.4.8 | Pictures in PNG, JPEG, WebP, AVIF, JPEG XL, TIFF, GIF, SVG and more | zlib, and [others](sdlImage/README.md#formats) like it |
 | [sdlMixer](sdlMixer) | 3.2.6 | Music and sounds in FLAC, MP3, Ogg Vorbis, Opus, WAV, MIDI and more | zlib, and [others](sdlMixer/README.md#formats) like it |
@@ -49,6 +52,6 @@ for [SDL](sdl/README.md#turning-parts-off). That needs the source files.
 - Each package is a folder with a `project.tempra`, the license of the library, and a `README.md` that says where the files are from, which version they are, and what was left out.
 - The files of the library stay as they are. Settings go into files of the package.
 - `tests` is a program that uses the library. It runs on Linux, Windows and macOS, on x64 and ARM64, after every change.
-- After every change on the main branch, [a workflow](.github/workflows/libraries.yml) compiles the packages that are new, runs their tests with the libraries, and makes a release for each. Until that is done, `tempra add` gets the source files. Macros that change a package have to begin with `SDL_NO_` or `SDL_USE_`, or stand in that workflow.
+- After every change on the main branch, [a workflow](.github/workflows/libraries.yml) compiles the packages that are new, runs their tests with the libraries, and makes a release for each. Until that is done, `tempra add` gets the source files. Macros that change a package have to begin with `SDL_NO_` or `SDL_USE_`, or stand in that workflow. A program that defines one gets the source files.
 - `includeFolders` of the project are for programs, and those of its parts for the files of the library. Only the first ones go with the compiled libraries.
 - A package that needs another one here lists it by its folder: `packages = [Package { name = "sdl", path = "../sdl" }]`. `tempra add` then copies both.
